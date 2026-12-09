@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/hehehai/Auralink/internal/actnow"
 	"github.com/hehehai/Auralink/internal/core"
@@ -100,7 +101,8 @@ func functionName(title string) string {
 // conflictLinks are under Settings → Shortcuts' table: each app a
 // shortcut collides with, and the link to its own shortcut settings
 // (its manifest's links.shortcuts).
-func (a *app) conflictLinks(c *ui.Context) {
+func (a *app) conflictLinks() {
+	c := ui.Current()
 	t := c.Theme()
 	var seen []string
 	for _, cf := range a.famConflicts {
@@ -114,10 +116,10 @@ func (a *app) conflictLinks(c *ui.Context) {
 				lines = append(lines, a.conflictText(x))
 			}
 		}
-		ui.Column(c.Key("sc-family-" + cf.Other.BundleID)).Gap(px(t, 4)).Children(func() {
-			warnLine(c, strings.Join(lines, "\n"))
+		ui.Column().Key("sc-family-" + cf.Other.BundleID).Style(style.Gap(px(t, 4))).Children(func() {
+			warnLine(strings.Join(lines, "\n"))
 			if url := cf.Other.Links[registry.LinkShortcuts]; url != "" {
-				ui.Link(c.Key("open"), i18n.T("Open %s settings", cf.Other.Name), url).FontSize(px(t, fsCaption)).Margin(0, 0, 0, px(t, 18))
+				ui.Link(i18n.T("Open %s settings", cf.Other.Name), url).Key("open").Style(style.FontSize(px(t, fsCaption)), style.Margin(0, 0, 0, px(t, 18)))
 			}
 		})
 	}

@@ -310,8 +310,8 @@ func guessWidth(k ovSized) float32 { w, _ := guessText(k); return w }
 
 // hudTester tests a view of a floating window (floating.go), whose text
 // is drawn as hudContent draws it.
-func hudTester(view func(*ui.Context), w, h int) *ui.Tester {
-	tt := ui.NewTester(view, w, h)
+func hudTester(view func(), w, h int) *ui.Tester {
+	tt := ui.NewTester(view, float32(w), float32(h))
 	tt.SetFontSmoothing(hudSmoothing)
 	return tt
 }

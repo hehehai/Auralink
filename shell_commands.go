@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/hehehai/Auralink/internal/i18n"
 	"github.com/hehehai/Auralink/internal/icons"
@@ -36,17 +37,21 @@ func (a *app) commands() []command {
 		cmds = append(cmds, command{id: id, group: group, title: title, en: en, keys: keys, run: run, enabled: enabled})
 	}
 	for _, p := range pages { // every sidebar page (shell_pages.go navGroups)
-		add("go"+p.path, nav, pageTitle(p.path), p.title, pageKeys(p.path), true, func() { a.navigate(p.path) })
+		path := p.path
+		add("go"+path, nav, pageTitle(path), p.title, pageKeys(path), true, func() { a.navigate(path) })
 	}
 	add("go/settings", nav, i18n.T("Settings"), "Settings", "⌘,", true, func() { a.navigate("/settings") })
-	for _, s := range settingsSections() {
-		add("go/settings/"+s.id, i18n.T("Settings"), s.title, s.en, "", true, func() { a.navigate("/settings/" + s.id) })
+	for _, sec := range settingsSections() {
+		id := sec.id
+		add("go/settings/"+id, i18n.T("Settings"), sec.title, sec.en, "", true, func() { a.navigate("/settings/" + id) })
 	}
 
 	view := i18n.T("View")
 	add("palette", view, i18n.T("Command palette"), "Command palette", "⌘K", true, a.openPalette)
-	add("logs-panel", view, i18n.T("Show or hide the logs panel"), "Show or hide the logs panel", "⇧⌘L", true, func() { a.logsPanel = !a.logsPanel })
-	add("shortcuts", view, i18n.T("Keyboard shortcuts"), "Keyboard shortcuts", "?", true, func() { a.sheetOpen = true })
+	add("logs-panel", view, i18n.T("Show or hide the logs panel"), "Show or hide the logs panel", "⇧⌘L", true, func() {
+		a.logsPanel.Set(!a.logsPanel.Peek())
+	})
+	add("shortcuts", view, i18n.T("Keyboard shortcuts"), "Keyboard shortcuts", "?", true, func() { a.sheetOpen.Set(true) })
 	add("helper-restart", view, i18n.T("Restart the helper"), "Restart the helper", "", true, a.restartHelper)
 	add("check-updates", view, i18n.T("Check for Updates…"), "Check for Updates", "", a.upd != nil, a.checkForUpdates)
 	add("send-feedback", view, i18n.T("Send Feedback…"), "Send Feedback bug report contact support", "", true, a.sendFeedback)
@@ -58,18 +63,20 @@ func (a *app) commands() []command {
 		{"light", i18n.T("Theme: light"), "Theme: light"},
 		{"dark", i18n.T("Theme: dark"), "Theme: dark"},
 	} {
-		add("theme/"+th.id, look, th.title, th.en, "", a.prefs.Appearance.Theme != th.id, func() {
-			a.updateSettings(func(s *settings.Settings) { s.Appearance.Theme = th.id })
+		id := th.id
+		add("theme/"+id, look, th.title, th.en, "", a.prefs.Appearance.Theme != id, func() {
+			a.updateSettings(func(s *settings.Settings) { s.Appearance.Theme = id })
 		})
 	}
 	lang := i18n.T("Language")
 	for _, tag := range append([]string{""}, i18n.Supported()...) {
+		t := tag
 		title := i18n.T("Follow the system language")
-		if tag != "" {
-			title = i18n.Name(tag)
+		if t != "" {
+			title = i18n.Name(t)
 		}
-		add("lang/"+tag, lang, title, "Language "+tag, "", a.prefs.General.Language != tag, func() {
-			a.updateSettings(func(s *settings.Settings) { s.General.Language = tag })
+		add("lang/"+t, lang, title, "Language "+t, "", a.prefs.General.Language != t, func() {
+			a.updateSettings(func(s *settings.Settings) { s.General.Language = t })
 		})
 	}
 	return cmds
@@ -87,9 +94,10 @@ func (cmd command) matches(q string) bool {
 }
 
 func (a *app) paletteItems() []command {
+	q := a.paletteQuery.Get()
 	var out []command
 	for _, cmd := range a.commands() {
-		if cmd.enabled && cmd.matches(a.paletteQuery) {
+		if cmd.enabled && cmd.matches(q) {
 			out = append(out, cmd)
 		}
 	}
@@ -97,38 +105,42 @@ func (a *app) paletteItems() []command {
 }
 
 func (a *app) openPalette() {
-	if !a.paletteOpen {
-		a.paletteOpen, a.paletteQuery, a.paletteSel = true, "", 0
+	if !a.paletteOpen.Peek() {
+		a.paletteQuery.Set("")
+		a.paletteSel.Set(0)
+		a.paletteOpen.Set(true)
 	}
 }
 
 // runCommand closes the overlays and runs cmd.
 func (a *app) runCommand(cmd command) {
-	a.paletteOpen, a.sheetOpen = false, false
+	a.paletteOpen.Set(false)
+	a.sheetOpen.Set(false)
 	cmd.run()
 }
 
 // shortcuts handles the window's keys. Each opens rather than toggles
 // what the native menu's items also open, so a key that reaches both
 // does the same thing once.
-func (a *app) shortcuts(c *ui.Context) {
-	if c.Shortcut(ui.Cmd, ui.KeyK) {
+func (a *app) shortcuts() {
+	ui.Shortcut(ui.Cmd, ui.KeyK, func() {
 		a.openPalette()
-	}
-	if c.Shortcut(ui.Cmd, ui.KeyComma) {
+	})
+	ui.Shortcut(ui.Cmd, ui.KeyComma, func() {
 		a.navigate("/settings")
-	}
+	})
 	for i, path := range shortcutPages {
-		if c.Shortcut(ui.Cmd, ui.Key1+ui.Key(i)) {
-			a.navigate(path)
-		}
+		p := path
+		ui.Shortcut(ui.Cmd, ui.Key1+ui.Key(i), func() {
+			a.navigate(p)
+		})
 	}
-	if c.Shortcut(ui.Cmd|ui.Shift, ui.KeyL) {
-		a.logsPanel = !a.logsPanel
-	}
-	if c.Shortcut(ui.Shift, ui.KeySlash) {
-		a.sheetOpen = true
-	}
+	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyL, func() {
+		a.logsPanel.Set(!a.logsPanel.Peek())
+	})
+	ui.Shortcut(ui.Shift, ui.KeySlash, func() {
+		a.sheetOpen.Set(true)
+	})
 }
 
 // commandIcon is a command's icon in the palette: its page's for "Go
@@ -153,92 +165,144 @@ func commandIcon(id string) *icons.Icon {
 }
 
 // kbd shows a shortcut as a key cap.
-func kbd(c *ui.Context, keys string) ui.Element {
-	t := c.Theme()
-	k := tok(t)
-	return ui.Text(c, keys).FontSize(px(t, fsMicro)).TextColor(k.Text2).Padding(px(t, 1), px(t, 5)).Radius(px(t, 4)).
-		Background(k.Subtle).Border(1, k.Line).SingleLine().Shrink(0)
+func kbd(keys string) ui.Element {
+
+	t := viewTheme()
+	return ui.Text(keys).Style(
+		style.FontSize(px(t, fsMicro)),
+		style.TextColor(uiTok.Text2),
+		style.Padding(px(t, 1), px(t, 5)),
+		style.Radius(px(t, 4)),
+		style.Background(uiTok.Subtle),
+		style.BorderWidth(1),
+		style.BorderColor(uiTok.Line),
+		style.SingleLine(true),
+		style.NoShrink(true),
+	)
 }
 
 // palette is the ⌘K command palette.
-func (a *app) palette(c *ui.Context) {
+func (a *app) palette() {
+	c := ui.Current()
 	t := c.Theme()
-	k := tok(t)
-	_, h := c.Size()
-	ui.DialogBase(c, &a.paletteOpen, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.2)).Justify(ui.Start).Padding(min(px(t, 90), h*0.12), px(t, sp6), 0)
-		panel.Width(px(t, 560)).MaxWidth(px(t, 560)).Radius(px(t, radiusCard)).Background(k.Bg).Border(1, k.Line).Clip().
-			Shadow(0, 16, 40, 0, ui.RGBA(0, 0, 0, 0.22)).Label(i18n.T("Command palette"))
-		items := a.paletteItems()
-		a.paletteSel = max(0, min(a.paletteSel, len(items)-1))
-		ui.Row(c).Padding(px(t, 10), px(t, 14)).Gap(px(t, sp2)).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, searchIcon.Linear).Size(px(t, 18), px(t, 18)).TextColor(k.Text3)
+	ui.DialogBase(a.paletteOpen, func(backdrop, panel ui.Element) {
+		backdrop.Style(
+			style.Background(style.RGBA(0, 0, 0, 0.2)),
+			style.Justify(style.Start),
+			style.Dynamic(func() style.Attr {
+				h := c.Size().Get().Height
+				return style.Padding(min(px(t, 90), h*0.12), px(t, sp6), 0, px(t, sp6))
+			}),
+		)
+		panel.Style(
+			style.Width(px(t, 560)),
+			style.MaxWidth(px(t, 560)),
+			style.Radius(px(t, radiusCard)),
+			style.Background(uiTok.Bg),
+			style.BorderWidth(1),
+			style.BorderColor(uiTok.Line),
+			style.Overflow(style.Clip),
+			style.Shadow(style.BoxShadow{X: 0, Y: 16, Blur: 40, Spread: 0, Color: style.RGBA(0, 0, 0, 0.22)}),
+		).Label(i18n.T("Command palette"))
+
+		ui.Row().Style(style.Padding(px(t, 10), px(t, 14)), style.Gap(px(t, sp2)), style.Align(style.Center)).Children(func() {
+			ui.Icon(searchIcon.Linear).Style(style.Width(px(t, 18)), style.Height(px(t, 18)), style.TextColor(uiTok.Text3))
 			// A text input rather than ui.SearchField, whose placeholder
 			// is not translated; Escape closes the palette.
-			search := ui.TextInputBase(c.Key("palette-search"), &a.paletteQuery).AutoFocus().Grow(1).FontSize(px(t, 15)).
-				Placeholder(i18n.T("Type a command or a page…")).Label(i18n.T("Search commands"))
-			if search.Changed() {
-				a.paletteSel = 0
-			}
-			if search.Shortcut(0, ui.KeyDown) && len(items) > 0 {
-				a.paletteSel = (a.paletteSel + 1) % len(items)
-			}
-			if search.Shortcut(0, ui.KeyUp) && len(items) > 0 {
-				a.paletteSel = (a.paletteSel - 1 + len(items)) % len(items)
-			}
-			if search.Submitted() && len(items) > 0 {
-				a.runCommand(items[a.paletteSel])
-			}
-			kbd(c, "Esc")
+			search := ui.TextInputBase(a.paletteQuery).
+				Placeholder(i18n.T("Type a command or a page…")).
+				OnChange(func() {
+					a.paletteSel.Set(0)
+				}).
+				OnSubmit(func() {
+					items := a.paletteItems()
+					if len(items) > 0 {
+						sel := max(0, min(a.paletteSel.Peek(), len(items)-1))
+						a.runCommand(items[sel])
+					}
+				}).
+				Key("palette-search").AutoFocus().Style(style.Grow(1), style.FontSize(px(t, 15))).
+				Label(i18n.T("Search commands"))
+			search.OnShortcut(0, ui.KeyDown, func() {
+				if items := a.paletteItems(); len(items) > 0 {
+					a.paletteSel.Set((a.paletteSel.Peek() + 1) % len(items))
+				}
+			})
+			search.OnShortcut(0, ui.KeyUp, func() {
+				if items := a.paletteItems(); len(items) > 0 {
+					a.paletteSel.Set((a.paletteSel.Peek() - 1 + len(items)) % len(items))
+				}
+			})
+			kbd("Esc")
 		})
-		ui.Divider(c)
-		ui.Scroll(c).MaxHeight(min(px(t, 380), h*0.6)).Children(func() {
-			ui.Column(c).Padding(px(t, 6)).Children(func() {
-				if len(items) == 0 {
-					ui.Text(c, i18n.T("No matching commands")).TextColor(k.Text2).Padding(px(t, 10))
-				}
-				group := ""
-				for i, cmd := range items {
-					if cmd.group != group {
-						group = cmd.group
-						ui.Text(c, group).FontSize(px(t, fsMicro)).FontWeight(600).TextColor(k.Text3).Padding(px(t, sp2), px(t, 10), px(t, 4))
+		ui.Divider()
+		ui.ScrollView().Style(
+			style.MaxHeight(func() float32 { return min(px(t, 380), c.Size().Get().Height*0.6) }),
+		).Children(func() {
+			ui.Column().Style(style.Padding(px(t, 6))).Children(func() {
+				ui.Dynamic(func() {
+					a.rev.Get()
+					items := a.paletteItems()
+					if len(items) == 0 {
+						ui.Text(i18n.T("No matching commands")).Style(style.TextColor(uiTok.Text2), style.Padding(px(t, 10)))
+						return
 					}
-					row := ui.ButtonBase(c.Key("cmd-"+cmd.id)).Padding(px(t, 7), px(t, 10)).Radius(px(t, radiusControl)).Label(cmd.title)
-					if i == a.paletteSel {
-						row.Background(k.Pressed)
-					} else if row.Hovered() {
-						row.Background(k.Hover)
-					}
-					row.Children(func() {
-						ui.Row(c).Grow(1).Gap(px(t, 10)).AlignItems(ui.Center).Children(func() {
-							ic := icons.Command
-							if p := commandIcon(cmd.id); p != nil {
-								ic = *p
-							}
-							ui.Icon(c, ic.Linear).Size(px(t, 16), px(t, 16)).TextColor(k.Text2)
-							ui.Text(c, cmd.title).Grow(1).SingleLine().Ellipsis("…").MinWidth(0)
-							if cmd.keys != "" {
-								kbd(c, cmd.keys)
-							}
+					group := ""
+					for i, cmd := range items {
+						idx := i
+						c := cmd
+						if c.group != group {
+							group = c.group
+							ui.Text(group).Style(
+								style.FontSize(px(t, fsMicro)),
+								style.FontWeight(600),
+								style.TextColor(uiTok.Text3),
+								style.Padding(px(t, sp2), px(t, 10), px(t, 4), px(t, 10)),
+							)
+						}
+						row := ui.ButtonBase().Key("cmd-"+c.id).Style(
+							style.Padding(px(t, 7), px(t, 10)),
+							style.Radius(px(t, radiusControl)),
+							style.Hover(style.Background(uiTok.Hover)),
+							style.Dynamic(func() style.Attr {
+								sel := max(0, min(a.paletteSel.Get(), len(items)-1))
+								if idx == sel {
+									return style.Background(uiTok.Pressed)
+								}
+								return style.Attr{}
+							}),
+						).Label(c.title)
+						row.Children(func() {
+							ui.Row().Style(style.Grow(1), style.Gap(px(t, 10)), style.Align(style.Center)).Children(func() {
+								ic := icons.Command
+								if p := commandIcon(c.id); p != nil {
+									ic = *p
+								}
+								ui.Icon(ic.Linear).Style(style.Width(px(t, 16)), style.Height(px(t, 16)), style.TextColor(uiTok.Text2))
+								ui.Text(c.title).Style(style.Grow(1), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+								if c.keys != "" {
+									kbd(c.keys)
+								}
+							})
 						})
-					})
-					if row.Clicked() {
-						a.runCommand(cmd)
+						row.OnClick(func() {
+							a.runCommand(c)
+						})
 					}
-				}
+				})
 			})
 		})
 	})
 }
 
 // shortcutSheet lists the keyboard shortcuts ("?").
-func (a *app) shortcutSheet(c *ui.Context) {
+func (a *app) shortcutSheet() {
+	c := ui.Current()
 	t := c.Theme()
-	k := tok(t)
-	ui.Modal(c, &a.sheetOpen, func() {
-		ui.Row(c).Gap(px(t, sp2)).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, icons.Keyboard.Linear).Size(px(t, 18), px(t, 18)).TextColor(k.Text2)
-			sectionHeading(c, i18n.T("Keyboard shortcuts")).Grow(1)
+	ui.Dialog(a.sheetOpen, func(panel ui.Element) {
+		ui.Row().Style(style.Gap(px(t, sp2)), style.Align(style.Center)).Children(func() {
+			ui.Icon(icons.Keyboard.Linear).Style(style.Width(px(t, 18)), style.Height(px(t, 18)), style.TextColor(uiTok.Text2))
+			sectionHeading(i18n.T("Keyboard shortcuts")).Style(style.Grow(1))
 		})
 		f := a.prefs.Features
 		first := func(hs []settings.Hotkey) string {
@@ -269,24 +333,25 @@ func (a *app) shortcutSheet(c *ui.Context) {
 			}},
 		}
 		// The list scrolls in a short window (680×440): Close stays in it.
-		_, h := c.Size()
-		ui.Scroll(c.Key("sheet-scroll")).MaxHeight(max(px(t, 160), h-px(t, 180))).Children(func() {
-			ui.Column(c).Gap(px(t, sp3)).Width(px(t, 440)).MaxWidth(px(t, 440)).Children(func() {
+		ui.ScrollView().Key("sheet-scroll").Style(
+			style.MaxHeight(func() float32 { return max(px(t, 160), c.Size().Get().Height-px(t, 180)) }),
+		).Children(func() {
+			ui.Column().Style(style.Gap(px(t, sp3)), style.Width(px(t, 440)), style.MaxWidth(px(t, 440))).Children(func() {
 				for _, g := range groups {
-					sectionTitle(c, g.title)
-					ui.Grid(c).ColumnTracks(ui.Fixed(px(t, 100)), ui.Fr(1)).GapX(px(t, sp3)).GapY(px(t, 6)).AlignItems(ui.Center).Children(func() {
+					sectionTitle(g.title)
+					ui.Box().Style(style.Columns(style.Tracks(style.Fixed(px(t, 100)), style.Fr(1))), style.GapX(px(t, sp3)), style.GapY(px(t, 6)), style.Align(style.Center)).Children(func() {
 						for _, r := range g.rows {
-							ui.Row(c).Children(func() { kbd(c, r[0]) })
-							ui.Text(c, r[1])
+							ui.Row().Children(func() { kbd(r[0]) })
+							ui.Text(r[1])
 						}
 					})
 				}
 			})
 		})
-		ui.Row(c).Justify(ui.End).Children(func() {
-			if ui.Button(c.Key("sheet-close"), i18n.T("Close")).Clicked() {
-				a.sheetOpen = false
-			}
+		ui.Row().Style(style.Justify(style.End)).Children(func() {
+			ui.Button(i18n.T("Close")).Key("sheet-close").OnClick(func() {
+				a.sheetOpen.Set(false)
+			})
 		})
 	})
 }
@@ -308,11 +373,12 @@ func (a *app) buildMenu() {
 			goItems = append(goItems, mygo.Separator())
 		}
 		for _, p := range g.pages {
+			path := p.path
 			acc := ""
-			if k := pageKeys(p.path); k != "" {
+			if k := pageKeys(path); k != "" {
 				acc = "CmdOrCtrl+" + k[len("⌘"):]
 			}
-			goItems = append(goItems, &mygo.MenuItem{Label: pageTitle(p.path), Accelerator: acc, Click: act(func() { a.navigate(p.path) })})
+			goItems = append(goItems, &mygo.MenuItem{Label: pageTitle(path), Accelerator: acc, Click: act(func() { a.navigate(path) })})
 		}
 	}
 	// Check for Updates… goes after About (updates.go).
@@ -341,7 +407,7 @@ func (a *app) buildMenu() {
 		}},
 		{Label: i18n.T("View"), Submenu: []*mygo.MenuItem{
 			{Label: i18n.T("Command palette"), Accelerator: "CmdOrCtrl+K", Click: act(a.openPalette)},
-			{Label: i18n.T("Show or hide the logs panel"), Click: act(func() { a.logsPanel = !a.logsPanel })},
+			{Label: i18n.T("Show or hide the logs panel"), Click: act(func() { a.logsPanel.Set(!a.logsPanel.Peek()) })},
 			mygo.Separator(),
 			{Role: mygo.RoleToggleFullScreen, Label: i18n.T("Enter Full Screen")},
 		}},
@@ -356,7 +422,7 @@ func (a *app) buildMenu() {
 			{Role: mygo.RoleFront, Label: i18n.T("Bring All to Front")},
 		}},
 		{Label: i18n.T("Help"), Submenu: []*mygo.MenuItem{
-			{Label: i18n.T("Keyboard shortcuts"), Click: act(func() { a.sheetOpen = true })},
+			{Label: i18n.T("Keyboard shortcuts"), Click: act(func() { a.sheetOpen.Set(true) })},
 			{Label: i18n.T("Logs"), Click: act(func() { a.navigate("/logs") })},
 			mygo.Separator(),
 			{Label: i18n.T("Send Feedback…"), Click: act(a.sendFeedback)},

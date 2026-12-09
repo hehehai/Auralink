@@ -186,12 +186,11 @@ func (a *app) copyAnswer(copyText func(string)) {
 	a.answer.copySeq++
 	seq, id := a.answer.copySeq, a.answer.id
 	a.answer.copied = true
+	a.bumpOverlay()
 	a.later(copyMark, func() {
 		if a.answer.open && a.answer.copySeq == seq && a.answer.id == id {
 			a.answer.copied = false
-			if a.ov.win != nil {
-				a.ov.win.Invalidate()
-			}
+			a.bumpOverlay()
 		}
 	})
 }

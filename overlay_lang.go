@@ -18,6 +18,7 @@ package main
 
 import (
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/hehehai/Auralink/internal/compose"
 	"github.com/hehehai/Auralink/internal/i18n"
@@ -43,7 +44,22 @@ type langMenuState struct {
 	// frame is the window's, in screen DIPs (the list and the shadow's
 	// margin around it).
 	frame  mygo.Rectangle
-	scroll ui.ScrollState
+	scroll *ui.ScrollState
+	rev    *ui.Signal[int]
+}
+
+func (m *langMenuState) ensure() {
+	if m.scroll == nil {
+		m.scroll = ui.NewScrollState()
+	}
+	if m.rev == nil {
+		m.rev = ui.NewSignal(0)
+	}
+}
+
+func (a *app) bumpLangMenu() {
+	a.ov.lang.ensure()
+	a.ov.lang.rev.Set(a.ov.lang.rev.Peek() + 1)
 }
 
 // langMenuWanted says whether the menu shows: the card shows, offers
@@ -78,6 +94,7 @@ func langMenuFrame(card mygo.Rectangle, top bool) mygo.Rectangle {
 func (a *app) toggleLangMenu() {
 	a.answer.langOpen = !a.answer.langOpen
 	a.syncLangMenu()
+	a.bumpOverlay()
 }
 
 // closeLangMenu closes the language menu, if it shows.
@@ -85,6 +102,7 @@ func (a *app) closeLangMenu() {
 	if a.answer.langOpen {
 		a.answer.langOpen = false
 		a.syncLangMenu()
+		a.bumpOverlay()
 	}
 }
 
@@ -92,6 +110,7 @@ func (a *app) closeLangMenu() {
 // the card, its place or the menu's state. Main thread.
 func (a *app) syncLangMenu() {
 	m := &a.ov.lang
+	m.ensure()
 	if !a.langMenuWanted() {
 		if !a.ov.shown || a.ov.mode != ovAnswer {
 			a.answer.langOpen = false
@@ -109,7 +128,7 @@ func (a *app) syncLangMenu() {
 	m.frame = frame
 	if !m.shown {
 		// Scrolled to the chosen language.
-		m.scroll.Y = float32(max(0, langIndex(a.cardNow().lang)*ovLangRowH-langMenuHeight()/2))
+		m.scroll.ScrollTo(0, float32(max(0, langIndex(a.cardNow().lang)*ovLangRowH-langMenuHeight()/2)))
 	}
 	m.shown = true
 	if !a.overlayNative() {
@@ -121,7 +140,7 @@ func (a *app) syncLangMenu() {
 	if moved {
 		m.win.SetContentBounds(frame)
 	}
-	m.win.Invalidate()
+	a.bumpLangMenu()
 	showFloating(m.win, frame.X, frame.Y)
 }
 
@@ -148,19 +167,30 @@ func langIndex(code string) int {
 // langMenuView is the menu window's content: the list, in the overlay's
 // dark look (the app's dropdown: rows of 30, a check by the chosen one,
 // the row under the pointer lit), with the shadow's margin around it.
-func (a *app) langMenuView(c *ui.Context) {
+func (a *app) langMenuView() {
+	c := ui.Current()
+	a.ov.lang.ensure()
 	c.SetTheme(overlayTheme())
-	defer c.Root().Background(ui.Transparent)
-	cur := a.cardNow().lang
-	ui.Column(c).Fill().Padding(layout.Pad).Children(func() {
-		ui.Column(c.Key("ov-lang-face")).Fill().Radius(ovLangRadius).Background(ui.RGBA(30, 30, 34, 0.98)).
-			Border(1, ui.RGBA(255, 255, 255, 0.12)).Shadow(0, layout.ShadowY, layout.ShadowBlur, 0, ui.RGBA(0, 0, 0, layout.ShadowA)).
-			Label(i18n.T("Translate into")).Children(func() {
-			ui.Scroll(c.Key("ov-lang-scroll")).Fill().TrackScroll(&a.ov.lang.scroll).Children(func() {
-				ui.Column(c).Padding(ovLangPad - layout.Border).Children(func() {
-					for _, code := range compose.TargetLanguages {
-						a.langMenuRow(c, code, code == cur)
-					}
+	c.Root().Style(s.Background(s.Transparent))
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(layout.Pad)).Children(func() {
+		ui.Column().Key("ov-lang-face").Style(
+			s.Width(s.Fill),
+			s.Height(s.Fill),
+			s.Radius(ovLangRadius),
+			s.Background(s.RGBA(30, 30, 34, 0.98)),
+			s.BorderWidth(1),
+			s.BorderColor(s.RGBA(255, 255, 255, 0.12)),
+			s.Shadow(s.BoxShadow{X: 0, Y: layout.ShadowY, Blur: layout.ShadowBlur, Spread: 0, Color: s.RGBA(0, 0, 0, layout.ShadowA)}),
+		).Label(i18n.T("Translate into")).Children(func() {
+			ui.ScrollView().Key("ov-lang-scroll").Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(a.ov.lang.scroll).Children(func() {
+				ui.Column().Style(s.Padding(ovLangPad - layout.Border)).Children(func() {
+					ui.Dynamic(func() {
+						a.ov.lang.rev.Get()
+						cur := a.cardNow().lang
+						for _, code := range compose.TargetLanguages {
+							a.langMenuRow(code, code == cur)
+						}
+					})
 				})
 			})
 		})
@@ -168,22 +198,25 @@ func (a *app) langMenuView(c *ui.Context) {
 }
 
 // langMenuRow is one language: its name, a check when it is the card's.
-func (a *app) langMenuRow(c *ui.Context, code string, chosen bool) {
+func (a *app) langMenuRow(code string, chosen bool) {
+
 	name := uitext.TargetLanguageLabel(code)
-	b := ui.ButtonBase(c.Key("ov-lang-"+code)).Height(ovLangRowH).Padding(0, 10).Radius(8).Label(name).Checked(chosen)
-	if b.Hovered() {
-		b.Background(ui.RGBA(255, 255, 255, 0.08))
-	}
-	if b.Children(func() {
-		ui.Row(c).Fill().Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, name).FontSize(13).TextColor(ui.RGBA(255, 255, 255, 0.92)).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+	b := ui.ButtonBase().Key("ov-lang-"+code).Style(
+		s.Height(ovLangRowH),
+		s.Padding(0, 10),
+		s.Radius(8),
+		s.Hover(s.Background(s.RGBA(255, 255, 255, 0.08))),
+	).Label(name).Checked(chosen)
+	b.Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Text(name).Style(s.FontSize(13), s.TextColor(s.RGBA(255, 255, 255, 0.92)), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
 			if chosen {
-				ui.Icon(c, icons.Check.Linear).Size(14, 14).TextColor(tok(c.Theme()).Accent).Shrink(0)
+				ui.Icon(icons.Check.Linear).Style(s.Width(14), s.Height(14), s.TextColor(tok(viewTheme()).Accent), s.NoShrink(true))
 			}
 		})
-	}).Clicked() {
+	}).OnClick(func() {
 		a.chooseLanguage(code)
-	}
+	})
 }
 
 // chooseLanguage is a language chosen in the menu: it closes, and the

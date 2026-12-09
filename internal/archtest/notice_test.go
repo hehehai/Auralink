@@ -132,11 +132,21 @@ func TestBundledNotices(t *testing.T) {
 	if !ok {
 		t.Fatal("go.mod does not replace github.com/egoist/mygo with ActNow's fork")
 	}
-	out, err := exec.Command("go", "env", "GOMODCACHE").Output()
-	if err != nil {
-		t.Skipf("go env GOMODCACHE: %v", err)
+	var licPath string
+	if fork.Version == "" {
+		dir := fork.Path
+		if !filepath.IsAbs(dir) {
+			dir = filepath.Join(root, dir)
+		}
+		licPath = filepath.Join(dir, "LICENSE")
+	} else {
+		out, err := exec.Command("go", "env", "GOMODCACHE").Output()
+		if err != nil {
+			t.Skipf("go env GOMODCACHE: %v", err)
+		}
+		licPath = filepath.Join(strings.TrimSpace(string(out)), escapePath(fork.Path)+"@"+fork.Version, "LICENSE")
 	}
-	upstream, err := os.ReadFile(filepath.Join(strings.TrimSpace(string(out)), escapePath(fork.Path)+"@"+fork.Version, "LICENSE"))
+	upstream, err := os.ReadFile(licPath)
 	if err != nil {
 		t.Skipf("the fork's module is not downloaded: %v", err)
 	}
@@ -166,9 +176,15 @@ func replacement(gomod, path string) (m struct{ Path, Version string }, ok bool)
 	for line := range strings.Lines(gomod) {
 		line, _, _ = strings.Cut(strings.TrimSpace(line), "//")
 		f := strings.Fields(strings.TrimPrefix(line, "replace "))
-		if len(f) == 4 && f[0] == path && f[1] == "=>" {
-			m.Path, m.Version = f[2], f[3]
-			return m, true
+		if len(f) >= 3 && f[0] == path && f[1] == "=>" {
+			if len(f) == 4 {
+				m.Path, m.Version = f[2], f[3]
+				return m, true
+			}
+			if len(f) == 3 {
+				m.Path = f[2]
+				return m, true
+			}
 		}
 	}
 	return m, false

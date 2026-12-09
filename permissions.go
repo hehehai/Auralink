@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/hehehai/Auralink/internal/helper/proto"
 	"github.com/hehehai/Auralink/internal/i18n"
@@ -96,62 +97,68 @@ func (a *app) askPermission(which string) {
 }
 
 // openPrivacy opens a pane of System Settings.
-func (a *app) openPrivacy(c *ui.Context, url string) {
+func (a *app) openPrivacy(url string) {
+	c := ui.Current()
 	if a.win == nil {
-		c.Services().OpenURL(url)
+		c.OpenURL(url)
 		return
 	}
 	go mygo.Shell.OpenExternal(url)
 }
 
 // permissionsSettings is the Permissions section of the settings dialog.
-func (a *app) permissionsSettings(c *ui.Context) {
-	t := c.Theme()
+func (a *app) permissionsSettings() {
+
+	t := viewTheme()
 	if !a.perms.checked {
 		a.recheckPermissions()
 	}
 	badge := func(text string, ok bool) {
 		if ok {
-			statusMark(c, icons.CheckCircle, t.Success, text)
+			statusMark(icons.CheckCircle, style.Palette.Success, text)
 		} else {
-			statusMark(c, icons.DangerTriangle, t.Warning, text)
+			statusMark(icons.DangerTriangle, style.Palette.Warning, text)
 		}
 	}
-	caption(c, i18n.T("macOS asks you before Auralink may record or work with other apps. Each row says what needs it; you can change them any time in System Settings."))
+	caption(i18n.T("macOS asks you before Auralink may record or work with other apps. Each row says what needs it; you can change them any time in System Settings."))
 
-	micText, micOK := uitext.PermissionText(a.perms.mic)
-	settingRow(c, "perm-mic", i18n.T("Microphone"), i18n.T("Transcribe, translate and rewrite by voice record while you hold or tap their shortcut."), func() {
-		badge(micText, micOK)
-		if a.perms.mic == permission.NotDetermined {
-			if ghostButton(c.Key("perm-mic-ask"), i18n.T("Ask")).Clicked() {
-				a.askPermission(proto.PermissionMicrophone)
+	ui.Dynamic(func() {
+		a.rev.Get()
+		micText, micOK := uitext.PermissionText(a.perms.mic)
+		settingRow("perm-mic", i18n.T("Microphone"), i18n.T("Transcribe, translate and rewrite by voice record while you hold or tap their shortcut."), func() {
+			badge(micText, micOK)
+			if a.perms.mic == permission.NotDetermined {
+				ghostButton(i18n.T("Ask")).Key("perm-mic-ask").OnClick(func() {
+					a.askPermission(proto.PermissionMicrophone)
+				})
 			}
-		}
-		if !micOK {
-			if ghostIconButton(c.Key("perm-mic-open"), icons.SquareArrowRightUp, i18n.T("Open System Settings")).Label(i18n.T("Open System Settings")).Clicked() {
-				a.openPrivacy(c, privacyMicrophone)
+			if !micOK {
+				ghostIconButton(icons.SquareArrowRightUp, i18n.T("Open System Settings")).Key("perm-mic-open").Label(i18n.T("Open System Settings")).OnClick(func() {
+					a.openPrivacy(privacyMicrophone)
+				})
 			}
+		})
+		accText, accOK := i18n.T("Not allowed"), a.perms.access
+		if accOK {
+			accText = i18n.T("Allowed")
 		}
+		settingRow("perm-access", i18n.T("Accessibility"), i18n.T("Lets Auralink type results where your cursor is, read the selected text and the address of the browser tab in front, and use fn and other single keys as shortcuts. Without it results are copied for you to paste."), func() {
+			badge(accText, accOK)
+			if !accOK {
+				ghostButton(i18n.T("Ask")).Key("perm-access-ask").Tooltip(i18n.T("Adds Auralink to the list in System Settings")).OnClick(func() {
+					a.askPermission(proto.PermissionAccessibility)
+				})
+				ghostIconButton(icons.SquareArrowRightUp, i18n.T("Open System Settings")).Key("perm-access-open").Label(i18n.T("Open System Settings")).OnClick(func() {
+					a.openPrivacy(privacyAccessibility)
+				})
+			}
+		})
 	})
-	accText, accOK := i18n.T("Not allowed"), a.perms.access
-	if accOK {
-		accText = i18n.T("Allowed")
-	}
-	settingRow(c, "perm-access", i18n.T("Accessibility"), i18n.T("Lets Auralink type results where your cursor is, read the selected text and the address of the browser tab in front, and use fn and other single keys as shortcuts. Without it results are copied for you to paste."), func() {
-		badge(accText, accOK)
-		if !accOK {
-			if ghostButton(c.Key("perm-access-ask"), i18n.T("Ask")).Tooltip(i18n.T("Adds Auralink to the list in System Settings")).Clicked() {
-				a.askPermission(proto.PermissionAccessibility)
-			}
-			if ghostIconButton(c.Key("perm-access-open"), icons.SquareArrowRightUp, i18n.T("Open System Settings")).Label(i18n.T("Open System Settings")).Clicked() {
-				a.openPrivacy(c, privacyAccessibility)
-			}
-		}
-	})
-	ui.Row(c).Gap(px(t, sp2)).AlignItems(ui.Center).Margin(px(t, sp2), 0, 0, 0).Children(func() {
-		if secondaryIconButton(c.Key("perm-recheck"), icons.Refresh, i18n.T("Check again")).Label(i18n.T("Check again")).Clicked() {
+	ui.Row().Style(style.Gap(px(t, sp2)), style.Align(style.Center), style.Margin(px(t, sp2), 0, 0, 0)).Children(func() {
+		secondaryIconButton(icons.Refresh, i18n.T("Check again")).Key("perm-recheck").Label(i18n.T("Check again")).OnClick(func() {
 			a.recheckPermissions()
-		}
-		infoTip(c.Key("perm-note"), i18n.T("After you change a permission, macOS may ask to quit and reopen Auralink. Updating an ad hoc signed build can make macOS forget Accessibility: turn it off and on again."))
+			a.bump()
+		})
+		infoTip(i18n.T("After you change a permission, macOS may ask to quit and reopen Auralink. Updating an ad hoc signed build can make macOS forget Accessibility: turn it off and on again.")).Key("perm-tip")
 	})
 }

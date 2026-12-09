@@ -31,7 +31,7 @@ import (
 	"math"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 	"github.com/hehehai/Auralink/internal/hotkey"
 	"github.com/hehehai/Auralink/internal/i18n"
 	"github.com/hehehai/Auralink/internal/overlay/layout"
@@ -42,8 +42,8 @@ import (
 
 // Colours of the card: Voxt's.
 var (
-	ovCardText = ui.RGBA(255, 255, 255, 0.9)
-	ovCardRule = ui.RGBA(255, 255, 255, 0.08)
+	ovCardText = style.RGBA(255, 255, 255, 0.9)
+	ovCardRule = style.RGBA(255, 255, 255, 0.08)
 )
 
 // cardView is what the answer card shows: an ended session's card, or
@@ -163,7 +163,7 @@ func (a *app) cardRecording() bool {
 // (wrapped where it draws), a failure's line, or a conversation's bubble.
 type cardBlock struct {
 	text  ovSized
-	color ui.Color
+	color style.Color
 	gap   float32 // before it
 	// selectable: the answer (its text can be selected and copied).
 	selectable bool

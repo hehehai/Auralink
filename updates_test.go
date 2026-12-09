@@ -379,7 +379,7 @@ func TestKeepUpdaterChoices(t *testing.T) {
 func TestChangelogHistory(t *testing.T) {
 	a, _, tt := newTestApp(t)
 	a.version = "0.1.0-beta.2"
-	tt.SetSize(windowWidth, 1400)
+	tt.Resize(windowWidth, 1400)
 	a.openHistory()
 	for _, s := range []string{"Changelog", "0.1.0", "0.1.0-beta.3", "0.1.0-beta.2", "This version", "Translate keeps the line breaks", "On actnow.dev"} {
 		if !has(tt, s) {
@@ -496,7 +496,7 @@ func see(t *testing.T, tt *ui.Tester, s string) {
 	if !ok {
 		t.Fatalf("no %q: %q", s, firstTexts(tt))
 	}
-	tt.Scroll(windowWidth*0.6, windowHeight*0.5, 0, r.Y-windowHeight*0.4)
+	tt.Scroll(ui.Point{X: windowWidth * 0.6, Y: windowHeight * 0.5}, 0, r.Y-windowHeight*0.4)
 	frames(tt)
 }
 

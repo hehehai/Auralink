@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/hehehai/Auralink/internal/actnow"
 	"github.com/hehehai/Auralink/internal/core"
@@ -126,29 +127,35 @@ func providerList(s settings.Settings, kind providers.Kind) []settings.Provider 
 
 // ---- The page ----
 
-func (a *app) providersPage(c *ui.Context) {
-	t := c.Theme()
-	pageHeader(c, i18n.T("Model services"), func() {
-		if ghostIconButton(c.Key("prov-network"), icons.WiFiRouterMinimalistic, i18n.T("Network")).Label(i18n.T("Network settings")).Clicked() {
+func (a *app) providersPage() {
+
+	t := viewTheme()
+	pageHeader(i18n.T("Model services"), func() {
+		ghostIconButton(icons.WiFiRouterMinimalistic, i18n.T("Network")).Key("prov-network").Label(i18n.T("Network settings")).OnClick(func() {
 			a.openSettings("/network")
-		}
+		})
 	})
-	kind := providers.ASR
-	if a.provTab == 1 {
-		kind = providers.LLM
-	}
-	ui.Scroll(c.Key("prov-scroll")).Grow(1).MinHeight(0).Children(func() {
-		ui.Column(c).Padding(0, px(t, sp6), px(t, sp6)).Gap(px(t, sp4)).MaxWidth(px(t, 880)).Children(func() {
-			caption(c, i18n.T("Auralink sends your audio and text only to the services you set up here, and has no server of its own. Keys stay in this Mac's Keychain."))
-			segmentedFit(c.Key("prov-tab"), &a.provTab, i18n.T("Speech recognition"), i18n.T("Language models")).Label(i18n.T("Kind of service"))
-			a.providerUse(c, kind)
-			a.providerCards(c, kind)
+	tabSig := bindSignal(a.rev, &a.provTab, func(int) { a.bump() })
+	ui.ScrollView().Key("prov-scroll").Style(style.Grow(1), style.MinHeight(0)).Children(func() {
+		ui.Column().Style(style.Padding(0, px(t, sp6), px(t, sp6), px(t, sp6)), style.Gap(px(t, sp4)), style.MaxWidth(px(t, 880))).Children(func() {
+			caption(i18n.T("Auralink sends your audio and text only to the services you set up here, and has no server of its own. Keys stay in this Mac's Keychain."))
+			segmentedFit(tabSig, i18n.T("Speech recognition"), i18n.T("Language models")).Key("prov-tab").Label(i18n.T("Kind of service"))
+			ui.Dynamic(func() {
+				a.rev.Get()
+				kind := providers.ASR
+				if tabSig.Get() == 1 {
+					kind = providers.LLM
+				}
+				a.providerUse(kind)
+				a.providerCards(kind)
+			})
 		})
 	})
 }
 
 // providerUse is the "used by" section: which service each feature uses.
-func (a *app) providerUse(c *ui.Context, kind providers.Kind) {
+func (a *app) providerUse(kind providers.Kind) {
+	c := ui.Current()
 	t := c.Theme()
 	ready := providers.Ready(a.prefs, kind, a.hasKey)
 	ti := 0
@@ -190,21 +197,23 @@ func (a *app) providerUse(c *ui.Context, kind providers.Kind) {
 		}
 	}
 	tip := i18n.T("Automatic uses the first service that is ready, in the order of the cards below.")
-	sectionTitleTip(c, i18n.T("Used by"), tip)
+	sectionTitleTip(i18n.T("Used by"), tip)
 	if len(ready) == 0 {
-		notice(c, "prov-none-"+string(kind), noticeWarn, noneReadyText(kind), "", nil, nil)
+		notice("prov-none-"+string(kind), noticeWarn, noneReadyText(kind), "", nil, nil)
 		return
 	}
-	for i, f := range feats {
-		settingRow(c, "prov-use-"+string(kind)+"-"+f.id, f.title, f.info, func() {
-			sel := ui.Select(c.Key("prov-use-select-"+string(kind)+"-"+f.id), &a.featSel[ti][i], opts).Label(i18n.T("Service for %s", f.title)).Width(px(t, 300))
-			if sel.Changed() {
+	for i, feat := range feats {
+		idx, f := i, feat
+		settingRow("prov-use-"+string(kind)+"-"+f.id, f.title, f.info, func() {
+			selSig := bindSignal(a.rev, &a.featSel[ti][idx])
+			ui.Select(selSig, opts).Key("prov-use-select-" + string(kind) + "-" + f.id).Label(i18n.T("Service for %s", f.title)).Style(style.Width(px(t, 300))).OnChange(func() {
+				val := selSig.Peek()
 				id := ""
-				if j := slices.Index(opts, a.featSel[ti][i]); j > 0 {
+				if j := slices.Index(opts, val); j > 0 {
 					id = ready[j-1].ID
 				}
 				a.updateSettings(func(s *settings.Settings) { setFeatureProvider(s, kind, f.id, id) })
-			}
+			})
 		})
 	}
 }
@@ -233,7 +242,8 @@ func setFeatureProvider(s *settings.Settings, kind providers.Kind, feature, id s
 }
 
 // providerCards lists kind's services: those set up first, then the rest.
-func (a *app) providerCards(c *ui.Context, kind providers.Kind) {
+func (a *app) providerCards(kind providers.Kind) {
+	c := ui.Current()
 	t := c.Theme()
 	var mine, rest []providers.Preset
 	for _, pr := range providers.Presets(kind) {
@@ -243,21 +253,21 @@ func (a *app) providerCards(c *ui.Context, kind providers.Kind) {
 			rest = append(rest, pr)
 		}
 	}
-	room := min(a.pageWidth(c), px(t, 880)) - px(t, 2*sp6) - 1 // the column's padding
+	room := min(a.pageWidth(), px(t, 880)) - px(t, 2*sp6) - 1 // the column's padding
 	// Cards at least 260 wide (as the setup guide's): two columns in the
 	// default window (800 wide) and the smallest; long names ("Qwen
 	// (Model Studio international)") keep to two lines.
 	cols := max(1, int((room+px(t, sp3))/(px(t, 260)+px(t, sp3))))
 	cardW := (room - px(t, sp3)*float32(cols-1)) / float32(cols)
 	grid := func(key string, list []providers.Preset) {
-		ui.Row(c.Key(key)).Wrap().Gap(px(t, sp3)).AlignItems(ui.Start).Children(func() {
+		ui.Row().Key(key).Style(style.Wrap(true), style.Gap(px(t, sp3)), style.Align(style.Start)).Children(func() {
 			for _, pr := range list {
-				a.providerCard(c, kind, pr, cardW)
+				a.providerCard(kind, pr, cardW)
 			}
 		})
 	}
 	if len(mine) > 0 {
-		sectionTitle(c, i18n.T("Set up"))
+		sectionTitle(i18n.T("Set up"))
 		grid("prov-mine-"+string(kind), mine)
 	}
 	if len(rest) > 0 {
@@ -265,14 +275,15 @@ func (a *app) providerCards(c *ui.Context, kind providers.Kind) {
 		if len(mine) == 0 {
 			title = i18n.T("Services")
 		}
-		sectionTitle(c, title)
+		sectionTitle(title)
 		grid("prov-rest-"+string(kind), rest)
 	}
 }
 
 // providerState is a card's state line: its dot's colour and text.
-func (a *app) providerState(c *ui.Context, kind providers.Kind, p settings.Provider, configured bool) (ui.Color, string) {
-	t := c.Theme()
+func (a *app) providerState(kind providers.Kind, p settings.Provider, configured bool) (style.Color, string) {
+
+	t := viewTheme()
 	k := tok(t)
 	acc := providers.Account(kind, p.ID)
 	info := a.keyInfos[acc]
@@ -298,76 +309,81 @@ func (a *app) providerState(c *ui.Context, kind providers.Kind, p settings.Provi
 // providerCard is a service's card: its state dot, name and model; once
 // set up, its key's mask, its last test and a Test button. A click opens
 // its dialog.
-func (a *app) providerCard(c *ui.Context, kind providers.Kind, pr providers.Preset, w float32) {
-	t := c.Theme()
-	k := tok(t)
+func (a *app) providerCard(kind providers.Kind, pr providers.Preset, w float32) {
+
+	t := viewTheme()
 	p, configured := providers.Setup(a.prefs, kind, pr.ID)
 	name := uitext.ProviderName(kind, p)
 	acc := providers.Account(kind, p.ID)
-	dot, state := a.providerState(c, kind, p, configured)
+	dot, state := a.providerState(kind, p, configured)
 	missing := providers.Missing(kind, p, configured, a.hasKey(acc))
-	b := ui.ButtonBase(c.Key("prov-card-"+acc)).Width(w).Padding(px(t, sp3), px(t, sp4)).Radius(px(t, radiusCard)).Border(1, k.Line).
-		Label(name).Tooltip(i18n.T("Set up %s", name)).AlignItems(ui.Stretch).Shrink(0)
-	if b.Hovered() {
-		b.Background(k.Subtle)
-	}
+	b := ui.ButtonBase().Key("prov-card-"+acc).Style(
+		style.Width(w),
+		style.Padding(px(t, sp3), px(t, sp4)),
+		style.Radius(px(t, radiusCard)),
+		style.BorderWidth(1),
+		style.BorderColor(uiTok.Line),
+		style.Hover(style.Background(uiTok.Subtle)),
+		style.Align(style.Stretch),
+		style.NoShrink(true),
+	).Label(name).Tooltip(i18n.T("Set up %s", name))
 	b.Children(func() {
-		ui.Column(c).Gap(px(t, 6)).Grow(1).MinWidth(0).Children(func() {
+		ui.Column().Style(style.Gap(px(t, 6)), style.Grow(1), style.MinWidth(0)).Children(func() {
 			// A long name takes two lines; the dot and the chip stay on the first.
-			ui.Row(c).Gap(px(t, sp2)).AlignItems(ui.Start).MinHeight(px(t, 22)).Children(func() {
-				ui.Row(c).Height(px(t, 22)).AlignItems(ui.Center).Shrink(0).Children(func() { statusDot(c, dot) })
-				ui.Text(c, name).FontWeight(600).Grow(1).MinWidth(0).MaxLines(2).Ellipsis("…").Margin(px(t, 2), 0, 0, 0)
+			ui.Row().Style(style.Gap(px(t, sp2)), style.Align(style.Start), style.MinHeight(px(t, 22))).Children(func() {
+				ui.Row().Style(style.Height(px(t, 22)), style.Align(style.Center), style.NoShrink(true)).Children(func() { statusDot(dot) })
+				ui.Text(name).Style(style.FontWeight(600), style.Grow(1), style.MinWidth(0), style.MaxLines(2), style.Ellipsis("…"), style.Margin(px(t, 2), 0, 0, 0))
 				if kind == providers.ASR {
-					ui.Row(c).Height(px(t, 22)).AlignItems(ui.Center).Shrink(0).Children(func() { tagChip(c, uitext.ModeLabel(pr)) })
+					ui.Row().Style(style.Height(px(t, 22)), style.Align(style.Center), style.NoShrink(true)).Children(func() { tagChip(uitext.ModeLabel(pr)) })
 				}
 			})
 			model := providers.Model(kind, p)
 			if model == "" {
 				model = i18n.T("Model not chosen")
 			}
-			truncText(c, model).FontSize(px(t, fsCaption)).TextColor(k.Text2)
+			truncText(model).Style(style.FontSize(px(t, fsCaption)), style.TextColor(uiTok.Text2))
 			if !configured {
 				return // the rest shows once it is set up
 			}
-			ui.Row(c).Gap(px(t, sp1)).AlignItems(ui.Center).Height(px(t, 30)).Children(func() {
+			ui.Row().Style(style.Gap(px(t, sp1)), style.Align(style.Center), style.Height(px(t, 30))).Children(func() {
 				mask, read := a.keyMasks[acc]
 				info := a.keyInfos[acc]
-				keyText, keyCol := mask, k.Text2
+				keyText, keyCol := mask, uiTok.Text2
 				switch {
 				case mask != "":
 				case !read || info.state == actnow.KeyUnknown:
 					keyText = "…"
 				case missing == providers.MissingKey:
-					keyText, keyCol = a.keyCardText(info), k.Warning
+					keyText, keyCol = a.keyCardText(info), uiTok.Warning
 				default:
-					keyText, keyCol = i18n.T("No key"), k.Text3
+					keyText, keyCol = i18n.T("No key"), uiTok.Text3
 				}
-				ui.Icon(c, icons.KeyMinimalisticSquare.Linear).Size(px(t, 14), px(t, 14)).TextColor(keyCol).Shrink(0)
-				ui.Text(c, keyText).FontSize(px(t, fsCaption)).TextColor(keyCol).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
+				ui.Icon(icons.KeyMinimalisticSquare.Linear).Style(style.Width(px(t, 14)), style.Height(px(t, 14)), style.TextColor(keyCol), style.NoShrink(true))
+				ui.Text(keyText).Style(style.FontSize(px(t, fsCaption)), style.TextColor(keyCol), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Grow(1))
 				switch missing {
 				case "":
-					a.testMark(c, acc)
+					a.testMark(acc)
 					tr := a.provTests[acc]
-					if ghostButton(c.Key("prov-test-"+acc), i18n.T("Test")).Label(i18n.T("Test %s", name)).Disabled(tr.running).Clicked() {
+					ghostButton(i18n.T("Test")).Key("prov-test-" + acc).Label(i18n.T("Test %s", name)).Disabled(tr.running).OnClick(func() {
 						a.testProvider(kind, p)
-					}
+					})
 				case providers.MissingKey:
 				default:
-					ui.Text(c, state).FontSize(px(t, fsCaption)).TextColor(k.Text3).SingleLine().Shrink(0)
+					ui.Text(state).Style(style.FontSize(px(t, fsCaption)), style.TextColor(uiTok.Text3), style.SingleLine(true), style.NoShrink(true))
 				}
 			})
 		})
 	})
-	if b.Clicked() {
+	b.OnClick(func() {
 		a.openProviderDialog(kind, pr.ID)
-	}
+	})
 }
 
 // testMark is a ready card's test state: a spinner while it runs, its
 // result once done (as the dialog's, shorter).
-func (a *app) testMark(c *ui.Context, acc string) {
+func (a *app) testMark(acc string) {
 	if tr, ok := a.provTests[acc]; ok {
-		testStatus(c, tr, false)
+		testStatus(tr, false)
 	}
 }
 

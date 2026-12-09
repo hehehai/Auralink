@@ -306,12 +306,15 @@ func (a *app) checkForUpdates() {
 	switch a.updSt.Phase {
 	case akup.Available, akup.Downloading, akup.Ready, akup.Disabled:
 		a.updPanel = true
+		a.bump()
 		return
 	case akup.Checking:
 		a.updUserCheck, a.updPanel = true, true
+		a.bump()
 		return
 	}
 	a.updUserCheck, a.updPanel = true, true
+	a.bump()
 	a.step("check_updates")
 	mgr := a.upd
 	a.async(func() { mgr.Check(context.Background()) })
@@ -380,6 +383,7 @@ func (a *app) setBeta(on bool) {
 // openHistory opens the changelog's history and reads it from actnow.dev.
 func (a *app) openHistory() {
 	a.clogOpen = true
+	a.bump()
 	if a.upd == nil || a.clogLoading {
 		return
 	}

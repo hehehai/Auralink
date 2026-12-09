@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/hehehai/Auralink/internal/i18n"
 	"github.com/hehehai/Auralink/internal/icons"
@@ -225,14 +226,17 @@ func (a *app) previewSound(ev sounds.Event, choice, key string) {
 		a.later(d, func() {
 			if a.sounds.seq == seq {
 				a.sounds.playing = ""
+				a.bump()
 			}
 		})
 	}
 	a.later(max(t.Length(a.soundCat)+cueMargin, previewMin), func() {
 		if a.sounds.seq == seq {
 			a.sounds.previewing = ""
+			a.bump()
 		}
 	})
+	a.bump()
 }
 
 // stopPreview stops the preview that plays.
@@ -242,6 +246,7 @@ func (a *app) stopPreview() {
 	a.sounds.previewing, a.sounds.playing = "", ""
 	start, player := a.startSound, &a.sndPlayer
 	a.async(func() { player.play(seq, sounds.Target{}, start) })
+	a.bump()
 }
 
 // previewPlaying is the choice a preview plays and how long it has left
@@ -274,67 +279,73 @@ func (a *app) cueChoice(ev sounds.Event) string {
 }
 
 // soundsRow is the Play sounds row, and under it while on a line per cue.
-func (a *app) soundsRow(c *ui.Context) {
-	t := c.Theme()
-	settingRow(c, "audio-sounds", i18n.T("Play sounds"), i18n.T("A short sound when recording starts, and another when it stops. Choosing a sound plays it."), func() {
-		if ui.Switch(c.Key("audio-sounds-switch"), &a.settingsForm.sounds).Label(i18n.T("Play sounds")).Changed() {
-			on := a.settingsForm.sounds
+func (a *app) soundsRow() {
+
+	t := viewTheme()
+	settingRow("audio-sounds", i18n.T("Play sounds"), i18n.T("A short sound when recording starts, and another when it stops. Choosing a sound plays it."), func() {
+		ui.Switch(a.settingsForm.sounds, "").Key("audio-sounds-switch").Label(i18n.T("Play sounds")).OnChange(func() {
+			on := a.settingsForm.sounds.Peek()
 			a.updateSettings(func(s *settings.Settings) { s.Audio.Sounds = on })
-		}
+		})
 	})
-	if !a.settingsForm.sounds {
-		return
-	}
-	ui.Column(c.Key("audio-cues")).Gap(px(t, sp1)).Padding(0, 0, 0, px(t, sp4)).Children(func() {
-		for _, cu := range []cue{startCue, stopCue} {
-			ev := cueEvent(cu)
-			label, name := i18n.T("When recording starts"), i18n.T("Start sound")
-			if cu == stopCue {
-				label, name = i18n.T("When recording stops"), i18n.T("Stop sound")
-			}
-			settingRow(c, "audio-cue-"+ev.ID, label, "", func() {
-				choice := a.cueChoice(ev)
-				soundPicker(c.Key("pick-"+ev.ID), soundPickerSpec{
-					Name:      name,
-					Event:     ev,
-					Choice:    choice,
-					Volume:    a.prefs.Audio.SoundVolumeOrDefault(),
-					Catalog:   a.soundCat,
-					System:    a.systemSounds(),
-					Label:     a.soundLabel,
-					Choose:    func(ch string) { a.chooseSound(ev, ch) },
-					Preview:   func(ch string) { a.previewSound(ev, ch, "") },
-					Stop:      a.stopPreview,
-					Playing:   a.previewPlaying,
-					SetVolume: func(v int) { a.updateSettings(func(s *settings.Settings) { s.Audio.SetSoundVolume(v) }) },
-				})
-				if a.tryButton(c.Key("try-"+ev.ID), ev.ID).Clicked() {
-					a.trySound(cu)
+	ui.Show(a.settingsForm.sounds, func() {
+		ui.Column().Key("audio-cues").Style(style.Gap(px(t, sp1)), style.Padding(0, 0, 0, px(t, sp4))).Children(func() {
+			for _, cu := range []cue{startCue, stopCue} {
+				cCue := cu
+				ev := cueEvent(cCue)
+				label, name := i18n.T("When recording starts"), i18n.T("Start sound")
+				if cCue == stopCue {
+					label, name = i18n.T("When recording stops"), i18n.T("Stop sound")
 				}
-			})
-		}
+				settingRow("audio-cue-"+ev.ID, label, "", func() {
+					soundPicker("picker-"+ev.ID, soundPickerSpec{
+						Name:      name,
+						Event:     ev,
+						Choice:    func() string { a.rev.Get(); return a.cueChoice(ev) },
+						Volume:    func() int { a.rev.Get(); return a.prefs.Audio.SoundVolumeOrDefault() },
+						Catalog:   a.soundCat,
+						System:    a.systemSounds(),
+						Label:     a.soundLabel,
+						Choose:    func(ch string) { a.chooseSound(ev, ch) },
+						Preview:   func(ch string) { a.previewSound(ev, ch, "") },
+						Stop:      a.stopPreview,
+						Playing:   func() (string, time.Duration) { a.rev.Get(); return a.previewPlaying() },
+						SetVolume: func(v int) { a.updateSettings(func(s *settings.Settings) { s.Audio.SetSoundVolume(v) }) },
+					})
+					a.tryButton(ev.ID).Key("try-" + ev.ID).OnClick(func() {
+						a.trySound(cCue)
+					})
+				})
+			}
+		})
 	})
 }
 
 // tryButton is Try sound: iconButton's face, its note in the accent while
 // the preview of key plays.
-func (a *app) tryButton(c *ui.Context, key string) ui.Element {
-	t := c.Theme()
-	k := tok(t)
+func (a *app) tryButton(key string) ui.Element {
+
+	t := viewTheme()
 	tip := i18n.T("Try the start sound")
 	if key == recordStopEvent.ID {
 		tip = i18n.T("Try the stop sound")
 	}
-	b := ghostBase(c).Size(px(t, 28), px(t, 28)).Center().Label(tip).Tooltip(tip).Shrink(0)
+	b := ghostBase().Style(
+		style.Width(px(t, 28)),
+		style.Height(px(t, 28)),
+		style.Align(style.Center),
+		style.Justify(style.Center),
+		style.NoShrink(true),
+		style.Dynamic(func() style.Attr {
+			a.rev.Get()
+			if a.sounds.previewing == key {
+				return style.Of(style.TextColor(uiTok.Accent), style.Hover(style.Background(uiTok.Hover), style.TextColor(uiTok.Accent)))
+			}
+			return style.Of(style.TextColor(uiTok.Text2), style.Hover(style.Background(uiTok.Hover), style.TextColor(uiTok.Text)))
+		}),
+	).Label(tip).Tooltip(tip)
 	b.Children(func() {
-		col := k.Text2
-		switch {
-		case a.sounds.previewing == key:
-			col = k.Accent
-		case b.Hovered():
-			col = k.Text
-		}
-		ui.Icon(c, icons.TurntableMusicNoteLineDuotone.Linear).Size(px(t, 16), px(t, 16)).TextColor(col)
+		ui.Icon(icons.TurntableMusicNoteLineDuotone.Linear).Style(style.Width(px(t, 16)), style.Height(px(t, 16)))
 	})
 	return b
 }

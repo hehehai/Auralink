@@ -12,7 +12,7 @@ func TestAutoRail(t *testing.T) {
 	if a.railMode() {
 		t.Fatal("rail at the default size")
 	}
-	tt.SetSize(windowMinWidth, windowMinHeight)
+	tt.Resize(windowMinWidth, windowMinHeight)
 	frames(tt)
 	if !a.railMode() || !has(tt, "Show the sidebar") {
 		t.Fatal("no rail in a narrow window")
@@ -25,7 +25,7 @@ func TestAutoRail(t *testing.T) {
 	if a.railMode() || !a.prefs.Appearance.RailChosen {
 		t.Fatalf("chose the sidebar: rail %v %+v", a.railMode(), a.prefs.Appearance)
 	}
-	tt.SetSize(windowWidth, windowHeight)
+	tt.Resize(windowWidth, windowHeight)
 	frames(tt)
 	click(t, tt, "Show icons only")
 	if !a.railMode() {

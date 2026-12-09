@@ -18,6 +18,7 @@ package main
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/hehehai/Auralink/internal/hotkey"
 	"github.com/hehehai/Auralink/internal/i18n"
@@ -49,10 +50,12 @@ type featureUI struct {
 	// last set from; promptDirty an edit not saved yet, promptSeq which
 	// edit (its timer saves only the last one).
 	prompt      string
+	promptSig   *ui.Signal[string]
 	promptSeen  string
 	promptDirty bool
 	promptSeq   int
 	preview     bool
+	previewSig  *ui.Signal[bool]
 	// block says why the Try area's Start did not start.
 	block *sessionNotice
 }
@@ -64,8 +67,17 @@ func (a *app) fui(feature string) *featureUI {
 	}
 	u := a.features[feature]
 	if u == nil {
-		u = &featureUI{}
+		u = &featureUI{
+			promptSig:  ui.NewSignal(""),
+			previewSig: ui.NewSignal(false),
+		}
 		a.features[feature] = u
+	}
+	if u.promptSig == nil {
+		u.promptSig = ui.NewSignal(u.prompt)
+	}
+	if u.previewSig == nil {
+		u.previewSig = ui.NewSignal(u.preview)
 	}
 	return u
 }
@@ -84,44 +96,54 @@ func featureKind(feature string) store.Kind {
 // ---- The page ----
 
 // transcribePage builds the Transcribe page.
-func (a *app) transcribePage(c *ui.Context) { a.featurePage(c, hotkey.Transcribe) }
+func (a *app) transcribePage() { a.featurePage(hotkey.Transcribe) }
 
 // translatePage builds the Translate page.
-func (a *app) translatePage(c *ui.Context) { a.featurePage(c, hotkey.Translate) }
+func (a *app) translatePage() { a.featurePage(hotkey.Translate) }
 
 // rewritePage builds the Rewrite page.
-func (a *app) rewritePage(c *ui.Context) { a.featurePage(c, hotkey.Rewrite) }
+func (a *app) rewritePage() { a.featurePage(hotkey.Rewrite) }
 
 // featurePage builds a feature's page.
-func (a *app) featurePage(c *ui.Context, feature string) {
-	t := c.Theme()
+func (a *app) featurePage(feature string) {
+
+	t := viewTheme()
 	p := uitext.FeaturePrefix(feature)
-	pageHeader(c, uitext.FeatureTitle(feature), nil)
-	if a.sess.Try && a.sess.State == session.Recording {
-		c.After(250 * time.Millisecond) // the Try area's clock
-	}
-	ui.Scroll(c.Key(p + "-scroll")).Grow(1).MinHeight(0).Children(func() {
-		ui.Column(c).Padding(0, px(t, sp6), px(t, sp6)).Gap(px(t, sp3)).MaxWidth(px(t, 880)).Children(func() {
+	pageHeader(uitext.FeatureTitle(feature), nil)
+	var lastTick time.Time
+	ui.OnFrame(func(f ui.Frame) bool {
+		if a.sess.Try && a.sess.State == session.Recording {
+			if lastTick.IsZero() || f.Now.Sub(lastTick) >= 250*time.Millisecond {
+				lastTick = f.Now
+				a.bump()
+			}
+		} else {
+			lastTick = time.Time{}
+		}
+		return true
+	})
+	ui.ScrollView().Key(p+"-scroll").Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+		ui.Column().Style(s.Padding(0, px(t, sp6), px(t, sp6)), s.Gap(px(t, sp3)), s.MaxWidth(px(t, 880))).Children(func() {
 			switch feature {
 			case hotkey.Translate:
-				caption(c, i18n.T("Select text and press the shortcut to translate it in place; with nothing selected, speak, and the translation is typed where your cursor is."))
+				caption(i18n.T("Select text and press the shortcut to translate it in place; with nothing selected, speak, and the translation is typed where your cursor is."))
 			case hotkey.Rewrite:
-				caption(c, i18n.T("Select text and say how to change it (\"shorter\", \"more formal\"); with nothing selected, say what to write. The answer goes where your cursor is."))
+				caption(i18n.T("Select text and say how to change it (\"shorter\", \"more formal\"); with nothing selected, say what to write. The answer goes where your cursor is."))
 			default:
-				caption(c, i18n.T("Press a shortcut anywhere, speak, and the text is typed where your cursor is."))
+				caption(i18n.T("Press a shortcut anywhere, speak, and the text is typed where your cursor is."))
 			}
-			a.featureShortcuts(c, feature)
-			a.featureServices(c, feature)
+			a.featureShortcuts(feature)
+			a.featureServices(feature)
 			switch feature {
 			case hotkey.Translate:
-				a.translateSettings(c)
+				a.translateSettings()
 			case hotkey.Rewrite:
-				a.rewriteSettings(c)
+				a.rewriteSettings()
 			default:
-				a.trEnhance(c)
+				a.trEnhance()
 			}
-			a.featureRules(c, feature)
-			a.featureTry(c, feature)
+			a.featureRules(feature)
+			a.featureTry(feature)
 		})
 	})
 }

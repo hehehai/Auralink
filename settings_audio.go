@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/hehehai/Auralink/internal/helper/proto"
 	"github.com/hehehai/Auralink/internal/i18n"
@@ -48,7 +49,7 @@ func (a *app) openAudio() {
 // audioShown reads the inputs when the section shows; helperChanged
 // calls it too, as a helper that just became ready can list them.
 func (a *app) audioShown() {
-	if a.settingsOpen && a.setRouter.Path() == "/audio" {
+	if a.settingsOpen.Peek() && a.setRouter.Path() == "/audio" {
 		a.loadDevices()
 	}
 }
@@ -148,157 +149,167 @@ func (a *app) removeDevice(id string) {
 }
 
 // audioSettings is the Audio section of the settings dialog.
-func (a *app) audioSettings(c *ui.Context) {
-	t := c.Theme()
-	k := tok(t)
-	devs := a.audio.devices
-	list := a.prefs.Audio.Devices
-	inUse := deviceInUse(list, devs)
-	byID := func(id string) (proto.CaptureDevice, bool) {
-		i := slices.IndexFunc(devs, func(d proto.CaptureDevice) bool { return d.ID == id })
-		if i < 0 {
-			return proto.CaptureDevice{}, false
-		}
-		return devs[i], true
-	}
+func (a *app) audioSettings() {
 
-	ui.Row(c).Gap(px(t, sp2)).AlignItems(ui.Center).Margin(px(t, sp2), 0, 0, 0).Children(func() {
-		sectionTitleText(c, i18n.T("Microphones"))
-		infoTip(c.Key("audio-mics-info"), i18n.T("Auralink records from the first microphone of the list that is connected. When none of them is, or the list is empty, it records from the system's default input."))
-		ui.Spacer(c)
-		if iconButton(c.Key("audio-refresh"), icons.Refresh, i18n.T("Refresh the microphones")).Disabled(!a.helperReady() || a.audio.loading).Clicked() {
+	t := viewTheme()
+
+	ui.Row().Style(style.Gap(px(t, sp2)), style.Align(style.Center), style.Margin(px(t, sp2), 0, 0, 0)).Children(func() {
+		sectionTitleText(i18n.T("Microphones"))
+		infoTip(i18n.T("Auralink records from the first microphone of the list that is connected. When none of them is, or the list is empty, it records from the system's default input.")).Key("audio-mic-tip")
+		ui.Spacer()
+		iconButton(icons.Refresh, i18n.T("Refresh the microphones")).Key("audio-refresh").Disabled(func() bool {
+			a.rev.Get()
+			return !a.helperReady() || a.audio.loading
+		}).OnClick(func() {
 			a.loadDevices()
-		}
-	})
-	switch {
-	case !a.helperReady():
-		notice(c, "audio-no-helper", noticeWarn, i18n.T("The helper is not running: the microphones cannot be listed."), "", func() {
-			if ui.Button(c.Key("audio-restart"), i18n.T("Restart the helper")).Clicked() {
-				a.restartHelper()
-			}
-		}, nil)
-	case a.audio.err != "":
-		notice(c, "audio-err", noticeError, i18n.T("Could not list the microphones: %s", a.audio.err), "", nil, nil)
-	}
-
-	// The list, in order.
-	card(c.Key("audio-list")).Gap(px(t, sp1)).Padding(px(t, sp2)).Children(func() {
-		if len(list) == 0 {
-			ui.Row(c).Padding(px(t, sp1), px(t, sp2)).Children(func() {
-				caption(c, i18n.T("No microphone chosen: Auralink records from the system's default input."))
-			})
-		}
-		for i, id := range list {
-			d, present := byID(id)
-			name := d.Name
-			if !present {
-				name = a.prefs.Audio.DeviceNames[id]
-			}
-			if name == "" {
-				name = id
-			}
-			var notes []string
-			switch {
-			case !present && a.audio.read:
-				notes = append(notes, i18n.T("Not connected"))
-			case id == inUse:
-				notes = append(notes, i18n.T("Records now"))
-			}
-			if d.Default {
-				notes = append(notes, i18n.T("System default"))
-			}
-			ui.Row(c.Key("audio-dev-"+id)).Gap(px(t, sp2)).AlignItems(ui.Center).Padding(px(t, sp1), px(t, sp1), px(t, sp1), px(t, sp2)).Children(func() {
-				ui.Text(c, itoa(i+1)).FontSize(px(t, fsCaption)).TextColor(k.Text3).Width(px(t, 14)).Shrink(0)
-				deviceName(c, name, strings.Join(notes, " · "), id == inUse, present || !a.audio.read)
-				if iconButton(c.Key("up"), icons.AltArrowUp, i18n.T("Move %s up", name)).Disabled(i == 0).Clicked() {
-					a.moveDevice(i, -1)
-				}
-				if iconButton(c.Key("down"), icons.AltArrowDown, i18n.T("Move %s down", name)).Disabled(i == len(list)-1).Clicked() {
-					a.moveDevice(i, 1)
-				}
-				if iconButton(c.Key("remove"), icons.Close, i18n.T("Remove %s", name)).Clicked() {
-					a.removeDevice(id)
-				}
-			})
-		}
+		})
 	})
 
-	// The other inputs connected now.
-	var others []proto.CaptureDevice
-	for _, d := range devs {
-		if !slices.Contains(list, d.ID) {
-			others = append(others, d)
+	ui.Dynamic(func() {
+		a.rev.Get()
+		devs := a.audio.devices
+		list := a.prefs.Audio.Devices
+		inUse := deviceInUse(list, devs)
+		byID := func(id string) (proto.CaptureDevice, bool) {
+			i := slices.IndexFunc(devs, func(d proto.CaptureDevice) bool { return d.ID == id })
+			if i < 0 {
+				return proto.CaptureDevice{}, false
+			}
+			return devs[i], true
 		}
-	}
-	if a.audio.read {
-		sectionTitle(c, i18n.T("Other microphones"))
-		card(c.Key("audio-others")).Gap(px(t, sp1)).Padding(px(t, sp2)).Children(func() {
-			if len(others) == 0 {
-				ui.Row(c).Padding(px(t, sp1), px(t, sp2)).Children(func() {
-					caption(c, i18n.T("No other microphone is connected."))
+
+		switch {
+		case !a.helperReady():
+			notice("audio-no-helper", noticeWarn, i18n.T("The helper is not running: the microphones cannot be listed."), "", func() {
+				ui.Button(i18n.T("Restart the helper")).Key("audio-restart").OnClick(func() {
+					a.restartHelper()
+				})
+			}, nil)
+		case a.audio.err != "":
+			notice("audio-err", noticeError, i18n.T("Could not list the microphones: %s", a.audio.err), "", nil, nil)
+		}
+
+		// The list, in order.
+		card().Key("audio-devs").Style(style.Gap(px(t, sp1)), style.Padding(px(t, sp2))).Children(func() {
+			if len(list) == 0 {
+				ui.Row().Style(style.Padding(px(t, sp1), px(t, sp2))).Children(func() {
+					caption(i18n.T("No microphone chosen: Auralink records from the system's default input."))
 				})
 			}
-			for _, d := range others {
+			for i, id := range list {
+				idx, devID := i, id
+				d, present := byID(devID)
+				name := d.Name
+				if !present {
+					name = a.prefs.Audio.DeviceNames[devID]
+				}
+				if name == "" {
+					name = devID
+				}
 				var notes []string
-				if d.ID == inUse {
+				switch {
+				case !present && a.audio.read:
+					notes = append(notes, i18n.T("Not connected"))
+				case devID == inUse:
 					notes = append(notes, i18n.T("Records now"))
 				}
 				if d.Default {
 					notes = append(notes, i18n.T("System default"))
 				}
-				ui.Row(c.Key("audio-other-"+d.ID)).Gap(px(t, sp2)).AlignItems(ui.Center).Padding(px(t, sp1), px(t, sp1), px(t, sp1), px(t, sp2)).Children(func() {
-					deviceName(c, d.Name, strings.Join(notes, " · "), d.ID == inUse, true)
-					if ghostIconButton(c.Key("add"), icons.Add, i18n.T("Add")).Label(i18n.T("Add %s", d.Name)).Shrink(0).Clicked() {
-						a.addDevice(d)
-					}
+				ui.Row().Key("audio-dev-"+devID).Style(style.Gap(px(t, sp2)), style.Align(style.Center), style.Padding(px(t, sp1), px(t, sp1), px(t, sp1), px(t, sp2))).Children(func() {
+					ui.Text(itoa(idx+1)).Style(style.FontSize(px(t, fsCaption)), style.TextColor(uiTok.Text3), style.Width(px(t, 14)), style.NoShrink(true))
+					deviceName(name, strings.Join(notes, " · "), devID == inUse, present || !a.audio.read)
+					iconButton(icons.AltArrowUp, i18n.T("Move %s up", name)).Key("up").Disabled(idx == 0).OnClick(func() {
+						a.moveDevice(idx, -1)
+					})
+					iconButton(icons.AltArrowDown, i18n.T("Move %s down", name)).Key("down").Disabled(idx == len(list)-1).OnClick(func() {
+						a.moveDevice(idx, 1)
+					})
+					iconButton(icons.Close, i18n.T("Remove %s", name)).Key("rm").OnClick(func() {
+						a.removeDevice(devID)
+					})
 				})
 			}
 		})
-	}
 
-	sectionTitle(c, i18n.T("Recognition"))
-	settingRow(c, "audio-silence", i18n.T("Skip silence"), i18n.T("Leaves out the silence before and after you speak and shortens long pauses before the speech service gets the recording, and sends nothing when no one spoke. The history keeps the whole recording."), func() {
-		if ui.Switch(c.Key("audio-silence-switch"), &a.settingsForm.skipSilence).Label(i18n.T("Skip silence")).Changed() {
-			off := !a.settingsForm.skipSilence
-			a.updateSettings(func(s *settings.Settings) { s.Audio.VAD.Off = off })
+		// The other inputs connected now.
+		var others []proto.CaptureDevice
+		for _, d := range devs {
+			if !slices.Contains(list, d.ID) {
+				others = append(others, d)
+			}
+		}
+		if a.audio.read {
+			sectionTitle(i18n.T("Other microphones"))
+			card().Key("audio-others").Style(style.Gap(px(t, sp1)), style.Padding(px(t, sp2))).Children(func() {
+				if len(others) == 0 {
+					ui.Row().Style(style.Padding(px(t, sp1), px(t, sp2))).Children(func() {
+						caption(i18n.T("No other microphone is connected."))
+					})
+				}
+				for _, d := range others {
+					dev := d
+					var notes []string
+					if dev.ID == inUse {
+						notes = append(notes, i18n.T("Records now"))
+					}
+					if dev.Default {
+						notes = append(notes, i18n.T("System default"))
+					}
+					ui.Row().Key("audio-other-"+dev.ID).Style(style.Gap(px(t, sp2)), style.Align(style.Center), style.Padding(px(t, sp1), px(t, sp1), px(t, sp1), px(t, sp2))).Children(func() {
+						deviceName(dev.Name, strings.Join(notes, " · "), dev.ID == inUse, true)
+						ghostIconButton(icons.Add, i18n.T("Add")).Key("add").Label(i18n.T("Add %s", dev.Name)).Style(style.NoShrink(true)).OnClick(func() {
+							a.addDevice(dev)
+						})
+					})
+				}
+			})
 		}
 	})
-	settingRow(c, "audio-clean", i18n.T("Optimize sound"), i18n.T("Filters out low hum (air conditioning, fans, mains) and evens out the volume before the speech service gets the recording: a quiet voice is raised, a very loud one lowered a little, and nothing clips. The history keeps the original recording."), func() {
-		if ui.Switch(c.Key("audio-clean-switch"), &a.settingsForm.cleanSound).Label(i18n.T("Optimize sound")).Changed() {
-			off := !a.settingsForm.cleanSound
-			a.updateSettings(func(s *settings.Settings) { s.Audio.Clean.Off = off })
-		}
+
+	sectionTitle(i18n.T("Recognition"))
+	settingRow("audio-silence", i18n.T("Skip silence"), i18n.T("Leaves out the silence before and after you speak and shortens long pauses before the speech service gets the recording, and sends nothing when no one spoke. The history keeps the whole recording."), func() {
+		ui.Switch(a.settingsForm.skipSilence, "").Key("audio-silence-switch").Label(i18n.T("Skip silence")).OnChange(func() {
+			on := a.settingsForm.skipSilence.Peek()
+			a.updateSettings(func(s *settings.Settings) { s.Audio.VAD.Off = !on })
+		})
+	})
+	settingRow("audio-clean", i18n.T("Optimize sound"), i18n.T("Filters out low hum (air conditioning, fans, mains) and evens out the volume before the speech service gets the recording: a quiet voice is raised, a very loud one lowered a little, and nothing clips. The history keeps the original recording."), func() {
+		ui.Switch(a.settingsForm.cleanSound, "").Key("audio-clean-switch").Label(i18n.T("Optimize sound")).OnChange(func() {
+			on := a.settingsForm.cleanSound.Peek()
+			a.updateSettings(func(s *settings.Settings) { s.Audio.Clean.Off = !on })
+		})
 	})
 
-	sectionTitle(c, i18n.T("Sounds"))
-	a.soundsRow(c) // settings_sounds.go
-	settingRow(c, "audio-mute", i18n.T("Mute system audio while recording"), i18n.T("Mutes every sound of the current output device while you speak, so that videos, music or calls are not recorded: from just after the start sound until the recording stops, then they come back. A device you muted yourself stays muted. Some devices cannot be muted by software. No permission is needed: nothing of the system's sound is recorded."), func() {
-		if ui.Switch(c.Key("audio-mute-switch"), &a.settingsForm.muteOutput).Label(i18n.T("Mute system audio while recording")).Changed() {
-			on := a.settingsForm.muteOutput
+	sectionTitle(i18n.T("Sounds"))
+	a.soundsRow() // settings_sounds.go
+	settingRow("audio-mute", i18n.T("Mute system audio while recording"), i18n.T("Mutes every sound of the current output device while you speak, so that videos, music or calls are not recorded: from just after the start sound until the recording stops, then they come back. A device you muted yourself stays muted. Some devices cannot be muted by software. No permission is needed: nothing of the system's sound is recorded."), func() {
+		ui.Switch(a.settingsForm.muteOutput, "").Key("audio-mute-switch").Label(i18n.T("Mute system audio while recording")).OnChange(func() {
+			on := a.settingsForm.muteOutput.Peek()
 			a.updateSettings(func(s *settings.Settings) { s.Audio.MuteOutput = &on })
 			a.muteSettingChanged(on) // mute_link.go: off during a recording gives the output back now
-		}
+		})
 	})
 }
 
 // deviceName is an input's name and, under it, notes on its state; a
 // check marks the one that records now, and a grey name one that is not
 // connected.
-func deviceName(c *ui.Context, name, notes string, inUse, present bool) {
-	t := c.Theme()
-	k := tok(t)
-	ic, col := icons.MicrophoneLarge, k.Text3
+func deviceName(name, notes string, inUse, present bool) {
+
+	t := viewTheme()
+	ic, col := icons.MicrophoneLarge, uiTok.Text3
 	if inUse {
-		ic, col = icons.CheckCircle, k.Accent
+		ic, col = icons.CheckCircle, uiTok.Accent
 	}
-	ui.Icon(c, ic.Linear).Size(px(t, 16), px(t, 16)).TextColor(col).Shrink(0)
-	ui.Column(c).Grow(1).MinWidth(0).Gap(px(t, 2)).Children(func() {
-		tx := truncText(c, name)
+	ui.Icon(ic.Linear).Style(style.Width(px(t, 16)), style.Height(px(t, 16)), style.TextColor(col), style.NoShrink(true))
+	ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(px(t, 2))).Children(func() {
+		tx := truncText(name)
 		if !present {
-			tx.TextColor(k.Text2)
+			tx.Style(style.TextColor(uiTok.Text2))
 		}
 		if notes != "" {
-			ui.Text(c, notes).FontSize(px(t, fsCaption)).TextColor(k.Text2).SingleLine().Ellipsis("…").MinWidth(0)
+			ui.Text(notes).Style(style.FontSize(px(t, fsCaption)), style.TextColor(uiTok.Text2), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 		}
 	})
 }

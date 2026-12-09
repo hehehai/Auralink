@@ -190,7 +190,7 @@ func demoCommand(a *app, line string) string {
 	case "nav": // nav /history, /settings/audio
 		a.navigate(arg(1))
 	case "close-settings":
-		a.settingsOpen = false
+		a.settingsOpen.Set(false)
 	case "lang-menu":
 		a.toggleLangMenu()
 	case "lang": // lang ja: chosen in the card's menu

@@ -33,6 +33,8 @@ func TestNoFamilySounds(t *testing.T) {
 		t.Errorf("tally without the family's sounds: %+v", got)
 	}
 	r.prefs.Audio.StartSound = ""
+	r.uiEpoch.Set(r.uiEpoch.Peek() + 1)
+	r.bump()
 	frames(r.tt)
 	for _, s := range []string{"Pop", "Tink"} {
 		if !has(r.tt, s) {

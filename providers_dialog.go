@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/hehehai/Auralink/internal/actnow"
 	"github.com/hehehai/Auralink/internal/i18n"
@@ -44,6 +45,7 @@ func (a *app) openProviderDialog(kind providers.Kind, id string) {
 		a.loadKeyMasks([]string{acc})
 	}
 	a.loadDialogFamily() // family_keys.go: the ActNow family's key of its vendor
+	a.bump()
 }
 
 // dialogSetup is the setup the dialog's form describes.
@@ -63,124 +65,180 @@ func (d *providerDialog) setup() settings.Provider {
 	return p
 }
 
-func (a *app) providerDialogView(c *ui.Context) {
-	d := &a.provDlg
-	if !d.open {
-		if d.fam.joined { // closed unsaved after "Use this key"
-			f := d.fam
-			d.fam = dialogFamily{}
+func (a *app) providerDialogView() {
+	c := ui.Current()
+	t := c.Theme()
+	openSig := ui.NewSignal(a.provDlg.open)
+	ui.Watch(a.rev.Get, func(_, _ int) {
+		openSig.Set(a.provDlg.open)
+		if !a.provDlg.open && a.provDlg.fam.joined {
+			f := a.provDlg.fam
+			a.provDlg.fam = dialogFamily{}
 			a.dialogClosed(f)
 		}
-		return
-	}
-	t := c.Theme()
-	pr, _ := providers.LookupPreset(d.kind, d.id)
-	acc := providers.Account(d.kind, d.id)
-	name := uitext.PresetName(pr)
-	sub := i18n.T("Speech recognition · %s", uitext.ModeLabel(pr))
-	if d.kind == providers.LLM {
-		sub = i18n.T("Language model · %s", uitext.ModeLabel(pr))
-	}
-	dialogFrame(c, "prov-dialog", &d.open, name, sub, 560, func() {
-		ui.Row(c).Gap(px(t, sp2)).AlignItems(ui.Center).Wrap().Children(func() {
-			what := i18n.T("Your recordings are sent to %s to be recognised.", name)
-			switch {
-			case d.kind == providers.ASR && pr.Mode == providers.ModeFile && pr.ID != providers.StepFunASR:
-				what = i18n.T("Your recordings are sent to the service at the endpoint below to be recognised.")
-			case d.kind == providers.LLM && pr.Custom:
-				what = i18n.T("Recognised and selected text is sent to the service at the endpoint below.")
-			case d.kind == providers.LLM:
-				what = i18n.T("Recognised and selected text is sent to %s.", name)
+	})
+	ui.Watch(func() bool { return openSig.Get() }, func(on, _ bool) {
+		if !on && a.provDlg.open {
+			a.provDlg.open = false
+			if a.provDlg.fam.joined {
+				f := a.provDlg.fam
+				a.provDlg.fam = dialogFamily{}
+				a.dialogClosed(f)
 			}
-			caption(c, what).Grow(1).Basis(px(t, 240))
-			if pr.KeyURL != "" {
-				ui.Link(c.Key("prov-keyurl"), i18n.T("Get a key"), pr.KeyURL).FontSize(px(t, fsCaption))
-			}
-		})
-		settingRow(c, "prov-enabled", i18n.T("Use this service"), i18n.T("Off, the features skip it but keep its setup and key."), func() {
-			ui.Switch(c.Key("prov-enabled-switch"), &d.enabled).Label(i18n.T("Use this service"))
-		})
-		if pr.Custom {
-			fieldInfo(c, i18n.T("Name"), "", func() {
-				ui.TextInput(c.Key("prov-name"), &d.name).Placeholder(name).Label(i18n.T("Name"))
-			})
+			a.bump()
 		}
-		if pr.AppID {
-			fieldInfo(c, i18n.T("App ID"), i18n.T("From the app in the Volcengine speech console, with its Access Token below. A key of the newer console needs no App ID."), func() {
-				ui.TextInput(c.Key("prov-appid"), &d.appID).Placeholder(i18n.T("Optional")).Label(i18n.T("App ID"))
-			})
+	})
+
+	ui.Show(openSig, func() {
+		d := &a.provDlg
+		pr, _ := providers.LookupPreset(d.kind, d.id)
+		acc := providers.Account(d.kind, d.id)
+		name := uitext.PresetName(pr)
+		sub := i18n.T("Speech recognition · %s", uitext.ModeLabel(pr))
+		if d.kind == providers.LLM {
+			sub = i18n.T("Language model · %s", uitext.ModeLabel(pr))
 		}
-		mask := a.keyMasks[acc]
-		if f := d.fam; f.joined && mask == "" && f.offer != nil {
-			mask = f.offer.Hint // the family's key, chosen in this dialog (not saved yet)
-		}
-		info := a.keyInfos[acc]
-		if info.state == actnow.KeyFailed && d.key == "" {
-			notice(c, "prov-key-err", noticeWarn, i18n.T("Could not read the key from the Keychain. Check that Auralink may use the login Keychain, then open this again."), info.errText(), nil, nil)
-		}
-		if a.offerShown() {
-			a.sharedKeyOffer(c, name) // family_keys_view.go: the ActNow family's key
-		} else {
-			if info.state == actnow.KeyGone && d.key == "" {
-				caption(c, i18n.T("The ActNow family's key this service used is no longer in the Keychain: enter the key again."))
-			}
-			a.keyField(c, acc, mask)
-			a.sharedKeyNotes(c, name, mask) // family_keys_view.go
-		}
-		epInfo := i18n.T("Leave empty for the service's own. https:// (wss:// for streaming); http:// only to this Mac or a private network (LAN, Tailscale).")
-		if d.kind == providers.ASR && pr.Mode == providers.ModeFile && pr.ID != providers.StepFunASR {
-			epInfo = i18n.T("Any OpenAI-compatible transcription address (Groq, SiliconFlow…), or its API root ending in /v1. https://; http:// only to this Mac or a private network (LAN, Tailscale).")
-		}
-		fieldInfo(c, i18n.T("Endpoint"), epInfo, func() {
-			ph := pr.Endpoint
-			if ph == "" {
-				ph = "https://…/v1"
-			}
-			ui.TextInput(c.Key("prov-endpoint"), &d.endpoint).Placeholder(ph).Label(i18n.T("Endpoint"))
-			if netx.PlainOverNetwork(d.endpoint) {
-				caption(c, i18n.T("Not encrypted: your key and text cross the network in plain text."))
-			}
-		})
-		fieldInfo(c, i18n.T("Model"), "", func() {
-			opts := append(slices.Clone(pr.Models), i18n.T("Other model…"))
-			if !slices.Contains(opts, d.model) {
-				opts = append([]string{d.model}, opts...)
-			}
-			ui.Select(c.Key("prov-model"), &d.model, opts).Label(i18n.T("Model")).Width(px(t, 320))
-			if d.model == i18n.T("Other model…") {
-				ui.TextInput(c.Key("prov-model-custom"), &d.customModel).Placeholder(i18n.T("Model id")).Label(i18n.T("Model id"))
-			}
-		})
-		if pr.Prompt {
-			fieldInfo(c, i18n.T("Recognition prompt"), i18n.T("Words about what you say (topics, names, how to spell them) that help recognition. Your dictionary's terms are added to it."), func() {
-				ui.TextArea(c.Key("prov-prompt"), &d.prompt).Placeholder(i18n.T("Optional")).Label(i18n.T("Recognition prompt")).MinHeight(px(t, 64))
-			})
-		}
-		if d.err != "" {
-			var report func()
-			if d.errKeychain {
-				report = func() {
-					a.reportLink(c, failure{key: string(d.kind) + "/" + d.id, title: i18n.T("Could not save the key in the Keychain."), code: codeKey,
-						kind: kindKeySave, where: "Model services › Service › Save", message: d.errMore})
+		enabledSig := bindSignal(a.rev, &d.enabled)
+		nameSig := bindSignal(a.rev, &d.name)
+		appIDSig := bindSignal(a.rev, &d.appID)
+		keySig := bindSignal(a.rev, &d.key)
+		endpointSig := bindSignal(a.rev, &d.endpoint)
+		modelSig := bindSignal(a.rev, &d.model)
+		customModelSig := bindSignal(a.rev, &d.customModel)
+		promptSig := bindSignal(a.rev, &d.prompt)
+
+		dialogFrame("prov-dialog", openSig, name, sub, 560, func() {
+			ui.Row().Style(style.Gap(px(t, sp2)), style.Align(style.Center), style.Wrap(true)).Children(func() {
+				what := i18n.T("Your recordings are sent to %s to be recognised.", name)
+				switch {
+				case d.kind == providers.ASR && pr.Mode == providers.ModeFile && pr.ID != providers.StepFunASR:
+					what = i18n.T("Your recordings are sent to the service at the endpoint below to be recognised.")
+				case d.kind == providers.LLM && pr.Custom:
+					what = i18n.T("Recognised and selected text is sent to the service at the endpoint below.")
+				case d.kind == providers.LLM:
+					what = i18n.T("Recognised and selected text is sent to %s.", name)
 				}
+				caption(what).Style(style.Grow(1), style.Basis(px(t, 240)))
+				if pr.KeyURL != "" {
+					ui.Link(i18n.T("Get a key"), pr.KeyURL).Key("prov-keyurl").Style(style.FontSize(px(t, fsCaption)))
+				}
+			})
+			settingRow("prov-enabled", i18n.T("Use this service"), i18n.T("Off, the features skip it but keep its setup and key."), func() {
+				ui.Switch(enabledSig, "").Key("prov-enabled-switch").Label(i18n.T("Use this service"))
+			})
+			if pr.Custom {
+				fieldInfo(i18n.T("Name"), "", func() {
+					ui.TextInput(nameSig).Placeholder(name).Key("prov-name").Label(i18n.T("Name"))
+				})
 			}
-			notice(c, "prov-dlg-err", noticeError, d.err, d.errMore, report, func() { d.err, d.errMore, d.errKeychain = "", "", false })
-		}
-	}, func() {
-		if ui.Button(c.Key("prov-dlg-test"), i18n.T("Test connection")).Disabled(d.test.running || d.saving).Shrink(0).Clicked() {
-			a.testDialog()
-		}
-		// The test's state, beside its button; a long reason is cut, its
-		// ⓘ tells the whole of it.
-		ui.Row(c.Key("prov-dlg-status")).Gap(px(t, sp1)).AlignItems(ui.Center).Grow(1).Shrink(1).Basis(0).MinWidth(0).Children(func() {
-			testStatus(c, d.test, true)
+			if pr.AppID {
+				fieldInfo(i18n.T("App ID"), i18n.T("From the app in the Volcengine speech console, with its Access Token below. A key of the newer console needs no App ID."), func() {
+					ui.TextInput(appIDSig).Placeholder(i18n.T("Optional")).Key("prov-appid").Label(i18n.T("App ID"))
+				})
+			}
+			ui.Show(
+				func() bool { a.rev.Get(); return a.offerShown() },
+				func() { a.sharedKeyOffer(name) },
+				func() {
+					ui.Show(
+						func() bool {
+							a.rev.Get()
+							info := a.keyInfos[acc]
+							return info.state == actnow.KeyFailed && keySig.Get() == ""
+						},
+						func() {
+							info := a.keyInfos[acc]
+							notice("prov-key-err", noticeWarn, i18n.T("Could not read the key from the Keychain. Check that Auralink may use the login Keychain, then open this again."), info.errText(), nil, nil)
+						},
+					)
+					ui.Show(
+						func() bool {
+							a.rev.Get()
+							info := a.keyInfos[acc]
+							return info.state == actnow.KeyGone && keySig.Get() == ""
+						},
+						func() {
+							caption(i18n.T("The ActNow family's key this service used is no longer in the Keychain: enter the key again."))
+						},
+					)
+					a.keyField(acc, keySig)
+					a.sharedKeyNotes(name, acc, keySig) // family_keys_view.go
+				},
+			)
+			epInfo := i18n.T("Leave empty for the service's own. https:// (wss:// for streaming); http:// only to this Mac or a private network (LAN, Tailscale).")
+			if d.kind == providers.ASR && pr.Mode == providers.ModeFile && pr.ID != providers.StepFunASR {
+				epInfo = i18n.T("Any OpenAI-compatible transcription address (Groq, SiliconFlow…), or its API root ending in /v1. https://; http:// only to this Mac or a private network (LAN, Tailscale).")
+			}
+			fieldInfo(i18n.T("Endpoint"), epInfo, func() {
+				ph := pr.Endpoint
+				if ph == "" {
+					ph = "https://…/v1"
+				}
+				ui.TextInput(endpointSig).Placeholder(ph).Key("prov-endpoint").Label(i18n.T("Endpoint"))
+				ui.Show(
+					func() bool { return netx.PlainOverNetwork(endpointSig.Get()) },
+					func() { caption(i18n.T("Not encrypted: your key and text cross the network in plain text.")) },
+				)
+			})
+			fieldInfo(i18n.T("Model"), "", func() {
+				opts := append(slices.Clone(pr.Models), i18n.T("Other model…"))
+				if !slices.Contains(opts, d.model) {
+					opts = append([]string{d.model}, opts...)
+				}
+				ui.Select(modelSig, opts).Key("prov-model").Label(i18n.T("Model")).Style(style.Width(px(t, 320)))
+				ui.Show(
+					func() bool { return modelSig.Get() == i18n.T("Other model…") },
+					func() {
+						ui.TextInput(customModelSig).Placeholder(i18n.T("Model id")).Key("prov-model-custom").Label(i18n.T("Model id"))
+					},
+				)
+			})
+			if pr.Prompt {
+				fieldInfo(i18n.T("Recognition prompt"), i18n.T("Words about what you say (topics, names, how to spell them) that help recognition. Your dictionary's terms are added to it."), func() {
+					ui.TextArea(promptSig).Placeholder(i18n.T("Optional")).Key("prov-prompt").Label(i18n.T("Recognition prompt")).Style(style.MinHeight(px(t, 64)))
+				})
+			}
+			ui.Dynamic(func() {
+				a.rev.Get()
+				if d.err != "" {
+					var report func()
+					if d.errKeychain {
+						report = func() {
+							a.reportLink(failure{key: string(d.kind) + "/" + d.id, title: i18n.T("Could not save the key in the Keychain."), code: codeKey,
+								kind: kindKeySave, where: "Model services › Service › Save", message: d.errMore})
+						}
+					}
+					notice("prov-dlg-err", noticeError, d.err, d.errMore, report, func() {
+						d.err, d.errMore, d.errKeychain = "", "", false
+						a.bump()
+					})
+				}
+			})
+		}, func() {
+			ui.Button(i18n.T("Test connection")).Key("prov-dlg-test").Disabled(func() bool {
+				a.rev.Get()
+				return d.test.running || d.saving
+			}).Style(style.NoShrink(true)).OnClick(func() {
+				a.testDialog()
+			})
+			// The test's state, beside its button; a long reason is cut, its
+			// ⓘ tells the whole of it.
+			ui.Row().Key("prov-dlg-status").Style(style.Gap(px(t, sp1)), style.Align(style.Center), style.Grow(1), style.Shrink(1), style.Basis(0), style.MinWidth(0)).Children(func() {
+				ui.Dynamic(func() {
+					a.rev.Get()
+					testStatus(d.test, true)
+				})
+			})
+			ghostButton(i18n.T("Cancel")).Key("prov-dlg-cancel").Style(style.NoShrink(true)).OnClick(func() {
+				openSig.Set(false)
+			})
+			primaryButton(i18n.T("Save")).Key("prov-dlg-save").Disabled(func() bool {
+				a.rev.Get()
+				return d.saving
+			}).Style(style.NoShrink(true)).OnClick(func() {
+				a.saveProviderDialog(false)
+			})
 		})
-		if ghostButton(c.Key("prov-dlg-cancel"), i18n.T("Cancel")).Shrink(0).Clicked() {
-			d.open = false
-		}
-		if primaryButton(c.Key("prov-dlg-save"), i18n.T("Save")).Disabled(d.saving).Shrink(0).Clicked() {
-			a.saveProviderDialog(false)
-		}
 	})
 }
 
@@ -188,14 +246,15 @@ func (a *app) providerDialogView(c *ui.Context) {
 // green tick and its time once it works, a red mark and a short reason
 // when it failed, with the long one and what the service said in a
 // tooltip (and an ⓘ, when long is set: the dialog's).
-func testStatus(c *ui.Context, tr providerTest, long bool) {
+func testStatus(tr providerTest, long bool) {
+	c := ui.Current()
 	t := c.Theme()
 	k := tok(t)
 	switch {
 	case tr.running:
-		ui.Spinner(c).Size(px(t, 14), px(t, 14)).Shrink(0)
+		ui.Spinner().Style(style.Width(px(t, 14)), style.Height(px(t, 14)), style.NoShrink(true))
 		if long {
-			caption(c, i18n.T("Testing…")).SingleLine().Ellipsis("…").MinWidth(0)
+			caption(i18n.T("Testing…")).Style(style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 		}
 	case tr.res.At.IsZero() && tr.res.Err == nil && tr.res.Latency == 0:
 	case tr.res.Err == nil:
@@ -203,17 +262,17 @@ func testStatus(c *ui.Context, tr providerTest, long bool) {
 		if long {
 			text = i18n.T("Connection OK · %d ms", tr.res.Latency.Milliseconds())
 		}
-		statusMark(c, icons.CheckCircle, k.Success, text).Shrink(1).Tooltip(text)
+		statusMark(icons.CheckCircle, k.Success, text).Style(style.Shrink(1)).Tooltip(text)
 	default:
 		short := uitext.ProviderErrorShort(tr.res.Err)
 		msg, _ := uitext.ProviderErrorText(tr.res.Err)
 		tip := msg + "\n\n" + uitext.ProviderErrorDetail(tr.res.Err)
 		if !long {
-			statusMark(c, icons.CloseCircle, k.Danger, i18n.T("Failed")).Shrink(0).Tooltip(short + "\n" + tip)
+			statusMark(icons.CloseCircle, k.Danger, i18n.T("Failed")).Style(style.NoShrink(true)).Tooltip(short + "\n" + tip)
 			return
 		}
-		statusMark(c, icons.CloseCircle, k.Danger, short).Shrink(1).Tooltip(tip)
-		infoTip(c, tip).Shrink(0)
+		statusMark(icons.CloseCircle, k.Danger, short).Style(style.Shrink(1)).Tooltip(tip)
+		infoTip(tip).Style(style.NoShrink(true))
 	}
 }
 
@@ -309,28 +368,50 @@ func (a *app) saveProviderDialog(removeAll bool) {
 	})
 }
 
+// dialogMask returns the effective saved key mask for acc in the dialog.
+func (a *app) dialogMask(acc string) string {
+	mask := a.keyMasks[acc]
+	if f := a.provDlg.fam; f.joined && mask == "" && f.offer != nil {
+		mask = f.offer.Hint // the family's key, chosen in this dialog (not saved yet)
+	}
+	return mask
+}
+
 // keyField is the dialog's key: a password field over the saved key's
 // mask, and Remove.
-func (a *app) keyField(c *ui.Context, acc, mask string) {
+func (a *app) keyField(acc string, keySig *ui.Signal[string]) {
+	c := ui.Current()
 	t := c.Theme()
 	d := &a.provDlg
 	info := i18n.T("Saved in this Mac's Keychain, never in Auralink's settings or logs.")
-	fieldInfo(c, uitext.KeyLabel(d.kind, d.id), info, func() {
-		ui.Row(c).Gap(px(t, sp2)).AlignItems(ui.Center).Children(func() {
-			ph := i18n.T("Paste the key")
-			switch {
-			case mask != "" && !d.removeKey && d.fam.ref != "" && len(d.fam.users) > 0:
-				ph = i18n.T("Shared across ActNow: %s · paste a new one to replace it", mask)
-			case mask != "" && !d.removeKey:
-				ph = i18n.T("Saved: %s · paste a new one to replace it", mask)
+	fieldInfo(uitext.KeyLabel(d.kind, d.id), info, func() {
+		ui.Row().Style(style.Gap(px(t, sp2)), style.Align(style.Center)).Children(func() {
+			ph := func() string {
+				a.rev.Get()
+				mask := a.dialogMask(acc)
+				switch {
+				case mask != "" && !d.removeKey && d.fam.ref != "" && len(d.fam.users) > 0:
+					return i18n.T("Shared across ActNow: %s · paste a new one to replace it", mask)
+				case mask != "" && !d.removeKey:
+					return i18n.T("Saved: %s · paste a new one to replace it", mask)
+				}
+				return i18n.T("Paste the key")
 			}
-			ui.TextInput(c.Key("prov-key"), &d.key).Password().Placeholder(ph).Label(uitext.KeyLabel(d.kind, d.id)).Grow(1).MinWidth(0)
-			if mask != "" && !d.removeKey && ghostButton(c.Key("prov-key-remove"), i18n.T("Remove")).Label(i18n.T("Remove the saved key")).Clicked() {
-				d.removeKey, d.key = true, ""
-			}
+			ui.TextInput(keySig).Password(true).Placeholder(ph).Key("prov-key").Label(uitext.KeyLabel(d.kind, d.id)).Style(style.Grow(1), style.MinWidth(0))
+			ui.Show(
+				func() bool { a.rev.Get(); return a.dialogMask(acc) != "" && !d.removeKey },
+				func() {
+					ghostButton(i18n.T("Remove")).Key("prov-key-rm").Label(i18n.T("Remove the saved key")).OnClick(func() {
+						d.removeKey = true
+						keySig.Set("")
+						a.bump()
+					})
+				},
+			)
 		})
-		if d.removeKey {
-			caption(c, i18n.T("The saved key is removed when you save."))
-		}
+		ui.Show(
+			func() bool { a.rev.Get(); return d.removeKey },
+			func() { caption(i18n.T("The saved key is removed when you save.")) },
+		)
 	})
 }

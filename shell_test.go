@@ -50,12 +50,12 @@ func TestSidebarAndShortcuts(t *testing.T) {
 	}
 	// Settings, at the foot of the sidebar, opens the dialog over the page.
 	click(t, tt, "Settings")
-	if !a.settingsOpen || a.shownPath() != "/settings/general" || a.router.Path() != "/app-enhancement" {
+	if !a.settingsOpen.Peek() || a.shownPath() != "/settings/general" || a.router.Path() != "/app-enhancement" {
 		t.Fatalf("settings: %v %s over %s", a.settingsOpen, a.shownPath(), a.router.Path())
 	}
 	tt.Key(0, ui.KeyEscape)
 	frames(tt)
-	if a.settingsOpen {
+	if a.settingsOpen.Peek() {
 		t.Error("Escape left the settings open")
 	}
 	// The rail keeps the pages.
@@ -77,7 +77,7 @@ func TestPaletteAndDeepLinks(t *testing.T) {
 	a, _, tt := newTestApp(t)
 	tt.Key(ui.Cmd, ui.KeyK)
 	frames(tt)
-	if !a.paletteOpen {
+	if !a.paletteOpen.Peek() {
 		t.Fatal("⌘K did not open the palette")
 	}
 	tt.Type("dictionary")
@@ -88,12 +88,12 @@ func TestPaletteAndDeepLinks(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEnter)
 	frames(tt)
-	if a.paletteOpen || a.router.Path() != "/dictionary" {
+	if a.paletteOpen.Peek() || a.router.Path() != "/dictionary" {
 		t.Errorf("palette ran to %s (open %v)", a.router.Path(), a.paletteOpen)
 	}
 	// Chinese words find commands too, through their translation.
 	a.updateSettings(func(s *settings.Settings) { s.General.Language = "zh-Hans" })
-	a.paletteQuery = "翻译"
+	a.paletteQuery.Set("翻译")
 	if items := a.paletteItems(); len(items) == 0 || items[0].id != "go/translate" {
 		t.Errorf("zh palette %+v", items)
 	}
@@ -106,16 +106,18 @@ func TestPaletteAndDeepLinks(t *testing.T) {
 		"/settings/privacy":            "/settings/privacy",
 		"AURALINK://app-enhancement/x": "/app-enhancement",
 	} {
-		a.settingsOpen = false
+		a.settingsOpen.Set(false)
 		a.openURL(link)
 		if got := a.shownPath(); got != want {
 			t.Errorf("%s → %s, want %s", link, got, want)
 		}
 	}
+	a.settingsOpen.Set(false)
 	a.toasts = nil
 	a.openURL("auralink://studio")
 	a.openURL("https://example.com/history")
-	if len(a.toasts) != 2 || !strings.Contains(a.toasts[0], "Unknown link") {
+	frames(tt)
+	if !has(tt, "Unknown link") && (len(a.toasts) != 2 || !strings.Contains(a.toasts[0], "Unknown link")) {
 		t.Errorf("unknown links: %q", a.toasts)
 	}
 	// The shortcut sheet lists the global shortcuts from the settings.
@@ -136,7 +138,7 @@ func TestSettingsPersistAndApply(t *testing.T) {
 		}
 	}
 	// The language applies at once, menu and all.
-	a.settingsForm.language = i18n.Name("zh-Hans")
+	a.settingsForm.language.Set(i18n.Name("zh-Hans"))
 	a.updateSettings(func(s *settings.Settings) { s.General.Language = "zh-Hans" })
 	frames(tt)
 	if i18n.Locale() != "zh-Hans" || !has(tt, "设置") {
@@ -162,7 +164,7 @@ func TestSettingsPersistAndApply(t *testing.T) {
 	if p := b.prefs; p.General.Language != "zh-Hans" || p.General.MainLanguage != "ja" || p.Appearance.Theme != "dark" || p.Network.Proxy != "socks5://127.0.0.1:1080" {
 		t.Errorf("reopened: %+v", p)
 	}
-	if b.settingsForm.proxyMode != proxyOptions()[2] || b.settingsForm.mainLanguage != uitext.LangLabel("ja") {
+	if b.settingsForm.proxyMode.Peek() != proxyOptions()[2] || b.settingsForm.mainLanguage.Peek() != uitext.LangLabel("ja") {
 		t.Errorf("form %q %q", b.settingsForm.proxyMode, b.settingsForm.mainLanguage)
 	}
 }
@@ -235,15 +237,15 @@ func TestProblemCards(t *testing.T) {
 	a.setRail(true)
 	frames(tt)
 	click(t, tt, "Settings")
-	if !a.noticesOpen || !hasExact(tt, "No language model") {
+	if !a.noticesOpen.Peek() || !hasExact(tt, "No language model") {
 		t.Fatalf("rail popover: %v %q", a.noticesOpen, firstTexts(tt))
 	}
 	click(t, tt, "Dismiss")
-	if len(a.notices) != 0 || a.noticesOpen {
+	if len(a.notices) != 0 || a.noticesOpen.Peek() {
 		t.Errorf("dismissed: %+v", a.notices)
 	}
 	click(t, tt, "Settings")
-	if !a.settingsOpen {
+	if !a.settingsOpen.Peek() {
 		t.Error("Settings without notifications")
 	}
 }
@@ -302,7 +304,7 @@ func TestPermissionsMoved(t *testing.T) {
 		func() { a.openURL("auralink://settings/permissions") },
 		func() { a.navigate("/home"); frames(tt); click(t, tt, "Accessibility: Open Permissions") },
 	} {
-		a.settingsOpen = false
+		a.settingsOpen.Set(false)
 		a.navigate("/home")
 		open()
 		frames(tt)
@@ -322,8 +324,10 @@ func TestPrivacyClearsHistory(t *testing.T) {
 		h.Put(context.Background(), store.Entry{ID: id, Kind: store.KindTranscribe, CreatedAt: time.Now().Add(time.Duration(i) * time.Second), Result: "x"})
 	}
 	a.navigate("/settings/privacy")
+	frames(tt)
+	tt.Scroll(ui.Point{X: 500, Y: 300}, 0, 120)
 	click(t, tt, "Clear…")
-	if !a.clearHistoryAsk {
+	if !a.clearHistoryAsk.Peek() {
 		t.Fatal("no confirmation")
 	}
 	click(t, tt, "Delete the history")
@@ -334,7 +338,7 @@ func TestPrivacyClearsHistory(t *testing.T) {
 		t.Errorf("toasts %q", a.toasts)
 	}
 	// Keeping no history turns the recordings off too.
-	a.settingsForm.keepAudio = true
+	a.settingsForm.keepAudio.Set(true)
 	a.updateSettings(func(s *settings.Settings) { s.Privacy.KeepAudio = true })
 	click(t, tt, "Save each result")
 	if a.prefs.Privacy.KeepHistory || a.prefs.Privacy.KeepAudio {
@@ -355,17 +359,17 @@ func TestNotificationsAndLogs(t *testing.T) {
 	if a.shownPath() != "/settings/about" {
 		t.Errorf("notice link: %s", a.shownPath())
 	}
-	a.settingsOpen = false
+	a.settingsOpen.Set(false)
 	a.logs.Append(core.LogEntry{Time: time.Now(), Level: core.SeverityInfo, Source: helper.LogSource, Message: "fake helper ready"})
 	a.logs.Append(core.LogEntry{Time: time.Now(), Level: core.SeverityInfo, Source: "app", Message: "Auralink started"})
 	a.navigate("/logs")
-	a.logsSource = helper.LogSource
+	a.logsSource.Set(helper.LogSource)
 	if !has(tt, "fake helper ready") || has(tt, "Auralink started") {
 		t.Errorf("logs: %q", firstTexts(tt))
 	}
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyL)
 	frames(tt)
-	if !a.logsPanel {
+	if !a.logsPanel.Peek() {
 		t.Error("⇧⌘L")
 	}
 }

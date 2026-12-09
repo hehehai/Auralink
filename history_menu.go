@@ -31,35 +31,38 @@ func entryRawCopy(e store.Entry) string {
 // entryMenu gives row an entry's context menu; details shows the entry's
 // details, as a click on the row does. keys adds ⌘C and ⌫ while the row
 // has the focus, and shows them by the items.
-func (a *app) entryMenu(c *ui.Context, row ui.Element, e store.Entry, keys bool, details func()) {
+func (a *app) entryMenu(row ui.Element, e store.Entry, keys bool, details func()) {
+	c := ui.Current()
 	text, raw := entryCopyText(e), entryRawCopy(e)
 	row.ContextMenu(func(m *ui.Menu) {
-		cp := m.Item(i18n.T("Copy")).Disabled(text == "")
+		cp := m.Item(i18n.T("Copy")).Disabled(text == "").OnClick(func() {
+			a.copyEntry(text)
+		})
 		if keys {
 			cp.Shortcut(ui.Cmd, ui.KeyC)
 		}
-		if cp.Chosen() {
-			a.copyEntry(c, text)
+		if raw != "" {
+			m.Item(i18n.T("Copy the recognised text")).OnClick(func() {
+				a.copyEntry(raw)
+			})
 		}
-		if raw != "" && m.Item(i18n.T("Copy the recognised text")).Chosen() {
-			a.copyEntry(c, raw)
-		}
-		if m.Item(i18n.T("Show details")).Chosen() {
+		m.Item(i18n.T("Show details")).OnClick(func() {
 			details()
-		}
-		if e.Audio != "" && m.Item(i18n.T("Show the recording in Finder")).Chosen() {
-			revealInFinder(a.lib.store.History().AudioPath(e.Audio))
-		}
-		if e.Audio != "" && m.Item(retryLabel(e)).Disabled(a.hist.retry.id != "").Chosen() {
-			a.retryEntry(e) // history_retry.go
+		})
+		if e.Audio != "" {
+			m.Item(i18n.T("Show the recording in Finder")).OnClick(func() {
+				revealInFinder(a.lib.store.History().AudioPath(e.Audio))
+			})
+			m.Item(retryLabel(e)).Disabled(a.hist.retry.id != "").OnClick(func() {
+				a.retryEntry(e) // history_retry.go
+			})
 		}
 		m.Separator()
-		del := m.Item(i18n.T("Delete"))
+		del := m.Item(i18n.T("Delete")).OnClick(func() {
+			a.askDeleteEntry(e.ID)
+		})
 		if keys {
 			del.Shortcut(0, ui.KeyBackspace)
-		}
-		if del.Chosen() {
-			a.askDeleteEntry(e.ID)
 		}
 	})
 	if !keys {
@@ -67,31 +70,36 @@ func (a *app) entryMenu(c *ui.Context, row ui.Element, e store.Entry, keys bool,
 	}
 	// On macOS ⌘C is the Edit menu's Copy, which comes as the command
 	// "copy" to the focused element; elsewhere (and in tests) as a key.
-	svc := c.Services()
-	row.HandleInput(func(ev ui.InputEvent) bool {
+	row.ObserveInput(func(ev ui.InputEvent) {
 		if ev.Kind != ui.InputCommand || ev.Text != "copy" || text == "" {
-			return false
+			return
 		}
-		svc.WriteClipboard(text)
+		c.WriteClipboard(text)
 		a.toast(i18n.T("Copied"))
-		return true
 	})
-	if row.Shortcut(ui.Cmd, ui.KeyC) && text != "" {
-		a.copyEntry(c, text)
-	}
-	if row.Shortcut(0, ui.KeyBackspace) || row.Shortcut(0, ui.KeyDelete) {
+	row.OnShortcut(ui.Cmd, ui.KeyC, func() {
+		if text != "" {
+			a.copyEntry(text)
+		}
+	})
+	row.OnShortcut(0, ui.KeyBackspace, func() {
 		a.askDeleteEntry(e.ID)
-	}
+	})
+	row.OnShortcut(0, ui.KeyDelete, func() {
+		a.askDeleteEntry(e.ID)
+	})
 }
 
 // copyEntry copies an entry's text, as the details' copy buttons do.
-func (a *app) copyEntry(c *ui.Context, text string) {
-	mygoClipboard(c, text)
+func (a *app) copyEntry(text string) {
+	mygoClipboard(text)
 	a.toast(i18n.T("Copied"))
 }
 
 // askDeleteEntry opens the Delete dialog (historyDeleteDialog) for an
 // entry.
 func (a *app) askDeleteEntry(id string) {
+	a.hist.init()
 	a.hist.delAsk, a.hist.delID = true, id
+	a.hist.delAskSig.Set(true)
 }

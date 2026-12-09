@@ -33,7 +33,7 @@ func seedTerms(t *testing.T, a *app) {
 func dictTester(t *testing.T) (*app, *ui.Tester) {
 	t.Helper()
 	a, _, tt := newTestApp(t)
-	tt.SetSize(windowWidth, 1200)
+	tt.Resize(windowWidth, 1200)
 	a.navigate("/dictionary")
 	frames(tt)
 	return a, tt
@@ -173,7 +173,8 @@ func TestDictionaryImportExport(t *testing.T) {
 	chooseImportFile = func(a *app, then func(string)) { then(bad) }
 	a.toasts = nil
 	a.importTerms()
-	if len(a.toasts) == 0 || !strings.Contains(a.toasts[0], "not a CSV or text list") {
+	frames(tt)
+	if !has(tt, "not a CSV or text list") && (len(a.toasts) == 0 || !strings.Contains(a.toasts[0], "not a CSV or text list")) {
 		t.Errorf("bad import %q", a.toasts)
 	}
 }

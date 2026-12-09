@@ -36,7 +36,7 @@ func snapshotsMain(t *testing.T, out string) {
 		dark bool
 	}{{"en", false}, {"en", true}, {"zh-Hans", false}, {"zh-Hans", true}} {
 		a, fs, tt := newTestApp(t)
-		tt.SetSize(w, h)
+		tt.Resize(float32(w), float32(h))
 		if run.lang != "en" {
 			a.updateSettings(func(s *settings.Settings) { s.General.Language = run.lang })
 		}
@@ -145,24 +145,24 @@ func snapshotsMain(t *testing.T, out string) {
 			}
 			if s.id == "overlay" { // its preview, under the controls
 				w, h := snapshotSize()
-				tt.Scroll(float32(w)*0.7, float32(h)*0.6, 0, 600)
+				tt.Scroll(ui.Point{X: float32(w) * 0.7, Y: float32(h) * 0.6}, 0, 600)
 				save("settings-overlay-preview")
 			}
 		}
 		familyShots(a, tt, save) // family_settings_test.go: the shared settings' rows
-		a.settingsOpen = false
+		a.settingsOpen.Set(false)
 
 		// The shell's overlays.
 		a.navigate("/home")
 		a.openPalette()
 		save("palette")
-		a.paletteOpen = false
-		a.sheetOpen = true
+		a.paletteOpen.Set(false)
+		a.sheetOpen.Set(true)
 		save("shortcuts")
-		a.sheetOpen = false
-		a.logsPanel = true
+		a.sheetOpen.Set(false)
+		a.logsPanel.Set(true)
 		save("logs-panel")
-		a.logsPanel = false
+		a.logsPanel.Set(false)
 
 		// The foot of the sidebar (shell_notices.go): no notification,
 		// one, three stacked; then the rail's dot and its popover.
@@ -176,14 +176,14 @@ func snapshotsMain(t *testing.T, out string) {
 		save("sidebar-notices-3")
 		a.setRail(true)
 		save("rail-notices-dot")
-		a.noticesOpen = true
+		a.noticesOpen.Set(true)
 		save("rail-notices")
-		a.noticesOpen = false
+		a.noticesOpen.Set(false)
 		a.setRail(false)
 		fs.set(helper.Status{State: helper.Failed, Reason: helper.FailMissing, Err: "auralink-helper was not found"})
 		a.navigate("/settings/permissions")
 		save("permissions-no-helper")
-		a.settingsOpen = false
+		a.settingsOpen.Set(false)
 		a.setRail(true)
 		a.navigate("/home")
 		save("rail")
@@ -197,7 +197,7 @@ func snapshotsMain(t *testing.T, out string) {
 		a.navigate("/settings/about")
 		scrollToText(tt, i18n.T("Updates"))
 		save("settings-about-updated")
-		a.settingsOpen = false
+		a.settingsOpen.Set(false)
 		a.bundleUpdated = false
 		a.setProblem(problemUpdate, "", nil)
 		fs.Start(context.Background())
@@ -217,7 +217,7 @@ func scrollToText(tt *ui.Tester, s string) {
 	frames(tt)
 	if r, ok := tt.Find(s); ok {
 		w, h := snapshotSize()
-		tt.Scroll(float32(w)*0.6, float32(h)*0.5, 0, r.Y-float32(h)*0.2)
+		tt.Scroll(ui.Point{X: float32(w) * 0.6, Y: float32(h) * 0.5}, 0, r.Y-float32(h)*0.2)
 	}
 }
 

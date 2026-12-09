@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/hehehai/Auralink/internal/appicons"
 	"github.com/hehehai/Auralink/internal/helper/proto"
@@ -30,6 +31,14 @@ type appIconsState struct {
 	iconBook  appicons.Book
 	iconBmps  map[string]*ui.Bitmap // by appicons.Key
 	iconBusy  bool                  // a batch on its way
+	iconRev   *ui.Signal[int]
+}
+
+func (a *app) ensureIconRev() *ui.Signal[int] {
+	if a.iconRev == nil {
+		a.iconRev = ui.NewSignal(0)
+	}
+	return a.iconRev
 }
 
 // openIcons keeps the icons on disk in cacheDir/icons ("" keeps none).
@@ -54,18 +63,27 @@ func (a *app) appIconBitmap(ref proto.AppRef, want bool) (*ui.Bitmap, appicons.S
 
 // appIcon shows ref's icon in a square of size DIPs: the app's own, the
 // generic app icon when it has none, nothing while it loads.
-func (a *app) appIcon(c *ui.Context, ref proto.AppRef, size float32, want bool) ui.Element {
-	t := c.Theme()
-	bmp, st := a.appIconBitmap(ref, want)
-	if bmp != nil {
-		return ui.Image(c, bmp).Size(px(t, size), px(t, size)).Fit(ui.Contain).Shrink(0)
+func (a *app) appIcon(ref proto.AppRef, size float32, want bool) ui.Element {
+
+	t := viewTheme()
+	rev := a.ensureIconRev()
+	if want {
+		a.appIconBitmap(ref, true)
 	}
-	box := ui.Box(c).Size(px(t, size), px(t, size)).Center().Shrink(0)
-	if st == appicons.Missing || st == appicons.Failed || ref.BundleID == "" {
-		box.Children(func() {
-			ui.Icon(c, icons.Widget2.Linear).Size(px(t, size*0.8), px(t, size*0.8)).TextColor(tok(t).Text2)
+	box := ui.Box().Style(s.Width(px(t, size)), s.Height(px(t, size)), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true))
+	box.Children(func() {
+		ui.Dynamic(func() {
+			rev.Get()
+			bmp, st := a.appIconBitmap(ref, false)
+			if bmp != nil {
+				ui.Image(bmp).Fit(ui.Contain).Style(s.Width(px(t, size)), s.Height(px(t, size)), s.NoShrink(true))
+				return
+			}
+			if st == appicons.Missing || st == appicons.Failed || ref.BundleID == "" {
+				ui.Icon(icons.Widget2.Linear).Style(s.Width(px(t, size*0.8)), s.Height(px(t, size*0.8)), s.TextColor(uiTok.Text2))
+			}
 		})
-	}
+	})
 	return box
 }
 
@@ -117,10 +135,16 @@ func (a *app) flushIcons() {
 					a.iconBmps[appicons.Key(r.BundleID)] = bmps[i]
 				}
 			}
+			rev := a.ensureIconRev()
+			rev.Set(rev.Peek() + 1)
+			a.flushIcons()
 		})
 	})
 }
 
 // iconsHelperReady asks again for the icons that failed: a helper is
 // ready now.
-func (a *app) iconsHelperReady() { a.iconBook.Retry() }
+func (a *app) iconsHelperReady() {
+	a.iconBook.Retry()
+	a.flushIcons()
+}

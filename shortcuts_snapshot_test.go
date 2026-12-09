@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/egoist/mygo/ui"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -23,7 +24,7 @@ func snapshotsShortcuts(t *testing.T, out string) {
 			dark bool
 		}{{"zh-Hans", true}, {"en", false}} {
 			a, _, tt := newTestApp(t)
-			tt.SetSize(size[0], size[1])
+			tt.Resize(float32(size[0]), float32(size[1]))
 			if run.lang != "en" {
 				a.updateSettings(func(s *settings.Settings) { s.General.Language = run.lang })
 			}
@@ -71,7 +72,7 @@ func snapshotsShortcuts(t *testing.T, out string) {
 				a.aePage.sel = g.id
 				frames(tt)
 				if r, ok := tt.Find(i18n.T("Apps")); ok {
-					tt.Scroll(float32(size[0])*0.6, float32(size[1])*0.5, 0, r.Y-float32(size[1])*0.3)
+					tt.Scroll(ui.Point{X: float32(size[0]) * 0.6, Y: float32(size[1]) * 0.5}, 0, r.Y-float32(size[1])*0.3)
 				}
 				save(g.name)
 			}

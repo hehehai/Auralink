@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/hehehai/Auralink/internal/core"
 	"github.com/hehehai/Auralink/internal/dict"
@@ -47,7 +48,6 @@ type dictView struct {
 	loading bool
 	err     string
 	total   int // terms in the dictionary (the last read without a search)
-	listUI  ui.ListState
 	// The term dialog.
 	editOpen bool
 	edit     termEdit
@@ -123,155 +123,185 @@ func (a *app) loadDict() {
 	})
 }
 
-func (a *app) dictionaryPage(c *ui.Context) {
-	t := c.Theme()
+func (a *app) dictionaryPage() {
+
+	t := viewTheme()
 	d := &a.dv
 	if !d.read && !d.loading {
 		a.loadDict()
 	}
-	pageHeader(c, i18n.T("Dictionary"), func() {
-		if d.total > 0 {
-			caption(c, i18n.N(d.total, "%d term", "%d terms", d.total)).SingleLine()
-		}
-		on := &a.prefs.Dictionary.Enabled
-		state := i18n.T("Off")
-		if *on {
-			state = i18n.T("On")
-		}
-		caption(c, state).SingleLine()
-		if ui.Switch(c.Key("dict-on"), on).Label(i18n.T("Use the dictionary")).Tooltip(i18n.T("Use the dictionary")).Changed() {
-			v := *on
-			a.updateSettings(func(s *settings.Settings) { s.Dictionary.Enabled = v })
-		}
-		moreMenu(c.Key("dict-more"), "", func(m *ui.Menu) {
-			if m.Item(i18n.T("Import…")).Chosen() {
+	dictOn := bindSignal(a.rev, &a.prefs.Dictionary.Enabled, func(v bool) {
+		a.updateSettings(func(s *settings.Settings) { s.Dictionary.Enabled = v })
+	})
+	querySig := bindSignal(a.rev, &d.query)
+	listMemo := ui.NewMemoFunc(func() []store.Term {
+		a.rev.Get()
+		return d.list
+	}, nil)
+
+	pageHeader(i18n.T("Dictionary"), func() {
+		ui.Show(
+			func() bool { a.rev.Get(); return d.total > 0 },
+			func() {
+				ui.Text(func() string {
+					a.rev.Get()
+					return i18n.N(d.total, "%d term", "%d terms", d.total)
+				}).Style(style.FontSize(px(t, fsCaption)), style.TextColor(uiTok.Text2), style.SingleLine(true))
+			},
+		)
+		ui.Text(func() string {
+			if dictOn.Get() {
+				return i18n.T("On")
+			}
+			return i18n.T("Off")
+		}).Style(style.FontSize(px(t, fsCaption)), style.TextColor(uiTok.Text2), style.SingleLine(true))
+		ui.Switch(dictOn, "").Key("dict-on").Label(i18n.T("Use the dictionary")).Tooltip(i18n.T("Use the dictionary"))
+		moreMenu("", func(m *ui.Menu) {
+			m.Item(i18n.T("Import…")).OnClick(func() {
 				a.importTerms()
-			}
-			if m.Item(i18n.T("Export as CSV…")).Chosen() {
-				a.exportTerms(dict.CSV)
-			}
-			if m.Item(i18n.T("Export as text…")).Chosen() {
-				a.exportTerms(dict.Text)
-			}
-		})
-		if primaryIconButton(c.Key("dict-add"), icons.Add, i18n.T("Add term")).Clicked() {
-			a.openTerm(store.Term{Enabled: true})
-		}
-	})
-	ui.Column(c).Padding(px(t, sp1), px(t, sp6), px(t, sp2)).Gap(px(t, sp2)).Shrink(0).Children(func() {
-		ui.Row(c).Gap(px(t, sp2)).AlignItems(ui.Center).Wrap().Children(func() {
-			if searchField(c, "dict-search", &d.query, i18n.T("Search terms"), px(t, 320)).Label(i18n.T("Search the dictionary")).Changed() {
-				a.loadDict()
-			}
-			a.dictSwitches(c)
-		})
-		if !a.prefs.Dictionary.Enabled {
-			notice(c, "dict-off", noticeInfo, i18n.T("The dictionary is off: its terms go nowhere."), "", nil, nil)
-		}
-		if d.err != "" {
-			notice(c, "dict-err", noticeError, i18n.T("Could not read the dictionary."), d.err, func() {
-				if ghostButton(c.Key("dict-retry"), i18n.T("Try again")).Clicked() {
-					a.loadDict()
-				}
-			}, nil)
-		}
-	})
-	list := d.list
-	ui.Column(c).Grow(1).MinHeight(0).Children(func() {
-		switch {
-		case !d.read:
-		case len(list) == 0:
-			a.dictEmpty(c)
-		default:
-			ui.List(c.Key("dict-list"), &d.listUI, len(list)).Grow(1).MinHeight(0).Gap(px(t, 2)).Padding(0, 0, px(t, sp4)).
-				ItemKey(func(i int) any { return list[i].ID }).Rows(func(r ui.ListRow) {
-				a.termRow(c, list[r.Index])
 			})
-		}
+			m.Item(i18n.T("Export as CSV…")).OnClick(func() {
+				a.exportTerms(dict.CSV)
+			})
+			m.Item(i18n.T("Export as text…")).OnClick(func() {
+				a.exportTerms(dict.Text)
+			})
+		}).Key("dict-more")
+		primaryIconButton(icons.Add, i18n.T("Add term")).Key("dict-add").OnClick(func() {
+			a.openTerm(store.Term{Enabled: true})
+		})
 	})
-	a.termDialog(c)
+	ui.Column().Style(style.Padding(px(t, sp1), px(t, sp6), px(t, sp2), px(t, sp6)), style.Gap(px(t, sp2)), style.NoShrink(true)).Children(func() {
+		ui.Row().Style(style.Gap(px(t, sp2)), style.Align(style.Center), style.Wrap(true)).Children(func() {
+			searchField("dict-search", querySig, i18n.T("Search terms"), px(t, 320)).Label(i18n.T("Search the dictionary")).OnChange(func() {
+				d.query = querySig.Peek()
+				a.loadDict()
+			})
+			a.dictSwitches(dictOn)
+		})
+		ui.Show(
+			func() bool { return !dictOn.Get() },
+			func() {
+				notice("dict-off", noticeInfo, i18n.T("The dictionary is off: its terms go nowhere."), "", nil, nil)
+			},
+		)
+		ui.Dynamic(func() {
+			a.rev.Get()
+			if d.err != "" {
+				notice("dict-err", noticeError, i18n.T("Could not read the dictionary."), d.err, func() {
+					ghostButton(i18n.T("Try again")).Key("dict-retry").OnClick(func() {
+						a.loadDict()
+					})
+				}, nil)
+			}
+		})
+	})
+	ui.Column().Style(style.Grow(1), style.MinHeight(0)).Children(func() {
+		ui.Show(
+			func() bool { a.rev.Get(); return d.read && len(d.list) > 0 },
+			func() {
+				ui.List(listMemo, func(tm store.Term) string { return tm.ID }, func(tm store.Term, _ ui.ListRow) {
+					a.termRow(tm)
+				}).Key("dict-list").Style(style.Grow(1), style.MinHeight(0), style.Gap(px(t, 2)), style.Padding(0, 0, px(t, sp4), 0))
+			},
+			func() {
+				ui.Dynamic(func() {
+					a.rev.Get()
+					if d.read && len(d.list) == 0 {
+						a.dictEmpty()
+					}
+				})
+			},
+		)
+	})
+	a.termDialog()
 }
 
 // dictSwitches say where the terms go.
-func (a *app) dictSwitches(c *ui.Context) {
-	t := c.Theme()
-	off := !a.prefs.Dictionary.Enabled
-	ui.Row(c).Gap(px(t, sp3)).AlignItems(ui.Center).Wrap().Children(func() {
-		hints := &a.prefs.Dictionary.ASRHints
-		if ui.Checkbox(c.Key("dict-hints"), hints, i18n.T("Speech hints")).Disabled(off).
-			Tooltip(i18n.T("Sent to the speech service as words to expect (OpenAI-compatible: in the prompt; Doubao: hot words; Model Studio: context or vocabulary). Services keep a limited number: the terms changed last go first.")).Changed() {
-			v := *hints
-			a.updateSettings(func(s *settings.Settings) { s.Dictionary.ASRHints = v })
-		}
-		gl := &a.prefs.Dictionary.Glossary
-		if ui.Checkbox(c.Key("dict-glossary"), gl, i18n.T("Glossary for the language model")).Disabled(off).
-			Tooltip(i18n.T("Clean-up writes the terms as spelled here, also when recognition heard an alias. A dictionary of up to 30 terms goes in whole; a larger one only with the terms found in what you said.")).Changed() {
-			v := *gl
-			a.updateSettings(func(s *settings.Settings) { s.Dictionary.Glossary = v })
-		}
+func (a *app) dictSwitches(dictOn *ui.Signal[bool]) {
+
+	t := viewTheme()
+	off := func() bool { return !dictOn.Get() }
+	hints := bindSignal(a.rev, &a.prefs.Dictionary.ASRHints, func(v bool) {
+		a.updateSettings(func(s *settings.Settings) { s.Dictionary.ASRHints = v })
+	})
+	gl := bindSignal(a.rev, &a.prefs.Dictionary.Glossary, func(v bool) {
+		a.updateSettings(func(s *settings.Settings) { s.Dictionary.Glossary = v })
+	})
+	ui.Row().Style(style.Gap(px(t, sp3)), style.Align(style.Center), style.Wrap(true)).Children(func() {
+		ui.Checkbox(hints, i18n.T("Speech hints")).Key("dict-hints").Disabled(off).
+			Tooltip(i18n.T("Sent to the speech service as words to expect (OpenAI-compatible: in the prompt; Doubao: hot words; Model Studio: context or vocabulary). Services keep a limited number: the terms changed last go first."))
+		ui.Checkbox(gl, i18n.T("Glossary for the language model")).Key("dict-glossary").Disabled(off).
+			Tooltip(i18n.T("Clean-up writes the terms as spelled here, also when recognition heard an alias. A dictionary of up to 30 terms goes in whole; a larger one only with the terms found in what you said."))
 	})
 }
 
 // dictEmpty is the list's empty state.
-func (a *app) dictEmpty(c *ui.Context) {
+func (a *app) dictEmpty() {
 	d := &a.dv
 	if q := strings.TrimSpace(d.listFor); q != "" {
-		emptyState(c, icons.Magnifer, i18n.T("No term matches “%s”", q), i18n.T("The search looks in terms, aliases and notes."), func() {
-			if ghostButton(c.Key("dict-clear-search"), i18n.T("Clear the search")).Clicked() {
+		emptyState(icons.Magnifer, i18n.T("No term matches “%s”", q), i18n.T("The search looks in terms, aliases and notes."), func() {
+			ghostButton(i18n.T("Clear the search")).Key("dict-clear-search").OnClick(func() {
 				d.query = ""
+				a.bump()
 				a.loadDict()
-			}
+			})
 		})
 		return
 	}
-	emptyState(c, dictionaryIcon, i18n.T("Names and terms you use"),
+	emptyState(dictionaryIcon, i18n.T("Names and terms you use"),
 		i18n.T("Add the names, products and jargon you say: speech recognition expects them, and clean-up writes them as you spell them here."), func() {
-			if ghostIconButton(c.Key("dict-empty-add"), icons.Add, i18n.T("Add term")).Clicked() {
+			ghostIconButton(icons.Add, i18n.T("Add term")).Key("dict-empty-add").OnClick(func() {
 				a.openTerm(store.Term{Enabled: true})
-			}
-			if ghostIconButton(c.Key("dict-empty-import"), icons.Import, i18n.T("Import…")).Label(i18n.T("Import terms")).Clicked() {
+			})
+			ghostIconButton(icons.Import, i18n.T("Import…")).Key("dict-empty-import").Label(i18n.T("Import terms")).OnClick(func() {
 				a.importTerms()
-			}
+			})
 		})
 }
 
 // termRow is a term in the list: its switch, the term, its aliases and
 // note, Edit and Delete.
-func (a *app) termRow(c *ui.Context, term store.Term) {
-	t := c.Theme()
-	k := tok(t)
-	row := ui.Row(c.Key("term-"+term.ID)).Padding(px(t, 6), px(t, sp2)).Margin(0, px(t, sp4)).Radius(px(t, radiusControl)).
-		Gap(px(t, sp2)).AlignItems(ui.Center)
-	if row.Hovered() {
-		row.Background(k.Hover)
-	}
+func (a *app) termRow(term store.Term) {
+
+	t := viewTheme()
+	row := ui.Row().Key("term-"+term.ID).Style(
+		style.Padding(px(t, 6), px(t, sp2)),
+		style.Margin(0, px(t, sp4)),
+		style.Radius(px(t, radiusControl)),
+		style.Gap(px(t, sp2)),
+		style.Align(style.Center),
+		style.Hover(style.Background(uiTok.Hover)),
+	)
 	row.Children(func() {
-		on := term.Enabled // derived: committed in OnChange
-		ui.Switch(c.Key("on"), &on).Label(i18n.T("Use %s", term.Term)).OnChange(func() {
+		on := ui.NewSignal(term.Enabled)
+		ui.Switch(on, "").Key("on").Label(i18n.T("Use %s", term.Term)).OnChange(func() {
+			v := on.Peek()
 			tm := term
-			tm.Enabled = on
+			tm.Enabled = v
 			a.saveTerm(tm, false)
 		})
-		ui.Column(c).Grow(1).MinWidth(0).Gap(px(t, 2)).Children(func() {
-			ui.Row(c).Gap(px(t, sp2)).AlignItems(ui.Center).Children(func() {
-				tx := ui.Text(c, term.Term).FontWeight(600).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(px(t, 2))).Children(func() {
+			ui.Row().Style(style.Gap(px(t, sp2)), style.Align(style.Center)).Children(func() {
+				txAttrs := []style.Attr{style.FontWeight(600), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1)}
 				if !term.Enabled {
-					tx.TextColor(k.Text3)
+					txAttrs = append(txAttrs, style.TextColor(uiTok.Text3))
 				}
+				ui.Text(term.Term).Style(txAttrs...)
 				if len(term.Aliases) > 0 {
-					truncText(c, i18n.T("heard as %s", strings.Join(term.Aliases, i18n.T(", ")))).FontSize(px(t, fsCaption)).TextColor(k.Text2).Grow(1)
+					truncText(i18n.T("heard as %s", strings.Join(term.Aliases, i18n.T(", ")))).Style(style.FontSize(px(t, fsCaption)), style.TextColor(uiTok.Text2), style.Grow(1))
 				}
 			})
 			if term.Note != "" {
-				truncText(c, term.Note).FontSize(px(t, fsCaption)).TextColor(k.Text3)
+				truncText(term.Note).Style(style.FontSize(px(t, fsCaption)), style.TextColor(uiTok.Text3))
 			}
 		})
-		if iconButton(c.Key("edit"), icons.Pen2, i18n.T("Edit %s", term.Term)).Clicked() {
+		iconButton(icons.Pen2, i18n.T("Edit %s", term.Term)).Key("edit").OnClick(func() {
 			a.openTerm(term)
-		}
-		if iconButton(c.Key("delete"), icons.TrashBinMinimalistic, i18n.T("Delete %s", term.Term)).Clicked() {
+		})
+		iconButton(icons.TrashBinMinimalistic, i18n.T("Delete %s", term.Term)).Key("delete").OnClick(func() {
 			a.deleteTerm(term)
-		}
+		})
 	})
 }
 
@@ -281,51 +311,68 @@ func (a *app) openTerm(term store.Term) {
 	d.editOpen = true
 	d.edit = termEdit{id: term.ID, term: term.Term, aliases: strings.Join(term.Aliases, ", "), note: term.Note,
 		enabled: term.Enabled, createdAt: term.CreatedAt, original: term.Term}
+	a.bump()
 }
 
-func (a *app) termDialog(c *ui.Context) {
-	t := c.Theme()
+func (a *app) termDialog() {
+
+	t := viewTheme()
 	d := &a.dv
-	if !d.editOpen {
-		return
-	}
-	e := &d.edit
-	title := i18n.T("Add term")
-	if e.id != "" {
-		title = i18n.T("Edit term")
-	}
-	dialogFrame(c, "term-dlg", &d.editOpen, title, "", 460, func() {
-		fieldInfo(c, i18n.T("Term"), i18n.T("As it must be written: Auralink, Kubernetes, 豆包."), func() {
-			in := ui.TextInput(c.Key("term-term"), &e.term).Label(i18n.T("Term as written")).Placeholder("Auralink").AutoFocus()
-			if in.Changed() {
-				e.err = ""
+	openSig := bindSignal(a.rev, &d.editOpen, func(bool) { a.bump() })
+	ui.Show(openSig, func() {
+		e := &d.edit
+		title := i18n.T("Add term")
+		if e.id != "" {
+			title = i18n.T("Edit term")
+		}
+		termSig := bindSignal(a.rev, &e.term)
+		aliasesSig := bindSignal(a.rev, &e.aliases)
+		noteSig := bindSignal(a.rev, &e.note)
+		enabledSig := bindSignal(a.rev, &e.enabled)
+		dialogFrame("term-dlg", openSig, title, "", 460, func() {
+			fieldInfo(i18n.T("Term"), i18n.T("As it must be written: Auralink, Kubernetes, 豆包."), func() {
+				ui.TextInput(termSig).Placeholder("Auralink").
+					OnChange(func() {
+						if e.err != "" {
+							e.err = ""
+							a.bump()
+						}
+					}).
+					OnSubmit(func() {
+						a.submitTerm()
+					}).
+					Key("term-term").Label(i18n.T("Term as written")).AutoFocus()
+			})
+			fieldInfo(i18n.T("Aliases"), i18n.T("What speech recognition tends to hear instead, separated by commas: aura link, 奥拉林克. The glossary tells the model to write the term for them."), func() {
+				ui.TextInput(aliasesSig).Placeholder(i18n.T("aura link, aura-link")).Key("term-aliases").Label(i18n.T("Aliases of the term"))
+			})
+			fieldInfo(i18n.T("Note"), i18n.T("For you only: it is sent nowhere."), func() {
+				ui.TextArea(noteSig).Key("term-note").Label(i18n.T("Note on the term")).Style(style.MinHeight(px(t, 56)))
+			})
+			ui.Checkbox(enabledSig, i18n.T("Use this term")).Key("term-enabled")
+			ui.Dynamic(func() {
+				a.rev.Get()
+				if e.err != "" {
+					warnLine(e.err)
+				}
+			})
+		}, func() {
+			if e.id != "" {
+				ghostButton(i18n.T("Delete")).Key("term-delete").OnClick(func() {
+					d.editOpen = false
+					openSig.Set(false)
+					a.deleteTerm(store.Term{ID: e.id, Term: e.original})
+				})
 			}
-			if in.Submitted() {
+			ui.Spacer()
+			ui.Button(i18n.T("Cancel")).Key("term-cancel").OnClick(func() {
+				d.editOpen = false
+				openSig.Set(false)
+			})
+			primaryButton(i18n.T("Save")).Key("term-save").Disabled(func() bool { a.rev.Get(); return e.saving }).OnClick(func() {
 				a.submitTerm()
-			}
+			})
 		})
-		fieldInfo(c, i18n.T("Aliases"), i18n.T("What speech recognition tends to hear instead, separated by commas: aura link, 奥拉林克. The glossary tells the model to write the term for them."), func() {
-			ui.TextInput(c.Key("term-aliases"), &e.aliases).Label(i18n.T("Aliases of the term")).Placeholder(i18n.T("aura link, aura-link"))
-		})
-		fieldInfo(c, i18n.T("Note"), i18n.T("For you only: it is sent nowhere."), func() {
-			ui.TextArea(c.Key("term-note"), &e.note).Label(i18n.T("Note on the term")).MinHeight(px(t, 56))
-		})
-		ui.Checkbox(c.Key("term-enabled"), &e.enabled, i18n.T("Use this term"))
-		if e.err != "" {
-			warnLine(c, e.err)
-		}
-	}, func() {
-		if e.id != "" && ghostButton(c.Key("term-delete"), i18n.T("Delete")).Clicked() {
-			d.editOpen = false
-			a.deleteTerm(store.Term{ID: e.id, Term: e.original})
-		}
-		ui.Spacer(c)
-		if ui.Button(c.Key("term-cancel"), i18n.T("Cancel")).Clicked() {
-			d.editOpen = false
-		}
-		if primaryButton(c.Key("term-save"), i18n.T("Save")).Disabled(e.saving).Clicked() {
-			a.submitTerm()
-		}
 	})
 }
 
@@ -335,9 +382,11 @@ func (a *app) submitTerm() {
 	term := dict.Clean(store.Term{ID: e.id, Term: e.term, Aliases: dict.SplitAliases(e.aliases), Note: e.note, Enabled: e.enabled, CreatedAt: e.createdAt})
 	if err := dict.Check(term); err != nil {
 		e.err = uitext.TermErrorText(err)
+		a.bump()
 		return
 	}
 	e.saving = true
+	a.bump()
 	a.saveTerm(term, true)
 }
 

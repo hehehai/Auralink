@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/hehehai/Auralink/internal/helper"
 	"github.com/hehehai/Auralink/internal/helper/proto"
@@ -327,100 +328,108 @@ func (a *app) bugReportURL() string {
 }
 
 // aboutSettings is Settings → About.
-func (a *app) aboutSettings(c *ui.Context) {
-	t := c.Theme()
+func (a *app) aboutSettings() {
+	c := ui.Current()
+	t := viewTheme()
 	a.loadSysInfo()
-	sectionTitle(c, i18n.T("About"))
-	ver := a.version
-	if ver == "" {
-		ver = i18n.T("development build")
-	}
-	hv := "—"
-	if st := a.helperStatus(); st.Hello != nil {
-		hv = st.Hello.Version
-	}
-	rows := [][2]string{
-		{"Auralink", ver},
-		{i18n.T("Helper"), hv},
-		{i18n.T("Helper protocol"), fmt.Sprint(proto.Version)},
-	}
-	if s := a.sys; s != nil {
-		rows = append(rows,
-			[2]string{i18n.T("System"), uitext.OrDash(s.OS)},
-			[2]string{i18n.T("Chip"), uitext.OrDash(s.Chip)},
-			[2]string{i18n.T("Memory"), i18n.T("%d GB", s.MemoryGB())},
-		)
-	}
-	ui.Grid(c.Key("about-grid")).ColumnTracks(ui.Fixed(px(t, 150)), ui.Fr(1)).GapX(px(t, sp3)).GapY(px(t, 6)).Children(func() {
-		for _, r := range rows {
-			ui.Text(c, r[0]).TextColor(t.TextMuted)
-			ui.Text(c, r[1]).Selectable()
+	sectionTitle(i18n.T("About"))
+	ui.Dynamic(func() {
+		a.rev.Get()
+		ver := a.version
+		if ver == "" {
+			ver = i18n.T("development build")
 		}
+		hv := "—"
+		if st := a.helperStatus(); st.Hello != nil {
+			hv = st.Hello.Version
+		}
+		rows := [][2]string{
+			{"Auralink", ver},
+			{i18n.T("Helper"), hv},
+			{i18n.T("Helper protocol"), fmt.Sprint(proto.Version)},
+		}
+		if s := a.sys; s != nil {
+			rows = append(rows,
+				[2]string{i18n.T("System"), uitext.OrDash(s.OS)},
+				[2]string{i18n.T("Chip"), uitext.OrDash(s.Chip)},
+				[2]string{i18n.T("Memory"), i18n.T("%d GB", s.MemoryGB())},
+			)
+		}
+		ui.Box().Key("about-grid").Style(style.Columns(style.Tracks(style.Fixed(px(t, 150)), style.Fr(1))), style.GapX(px(t, sp3)), style.GapY(px(t, 6))).Children(func() {
+			for _, r := range rows {
+				ui.Text(r[0]).Style(style.TextColor(style.Palette.TextMuted))
+				ui.Text(r[1]).Selectable()
+			}
+		})
 	})
 	// The "appropriate legal notices" an interactive program shows under the
 	// GNU AGPL (§0, §5 d): the copyright, no warranty, the licence, and the
 	// source. The licence and the third-party notices ship in the app, which
 	// opens its own copies.
-	caption(c, i18n.T("Copyright © 2026 %s and the Auralink contributors.", copyrightHolder))
-	caption(c, i18n.T("Auralink is free software under the GNU Affero General Public License, version 3, and comes with no warranty. Parts of it come from AudioSmith."))
-	ui.Row(c.Key("about-licence")).Gap(px(t, sp3)).AlignItems(ui.Center).Wrap().Children(func() {
-		ui.Link(c.Key("about-website"), i18n.T("Website"), websiteURL).FontSize(px(t, fsCaption))
-		ui.Link(c.Key("about-changelog"), i18n.T("Changelog"), changelogURL).FontSize(px(t, fsCaption))
-		ui.Link(c.Key("about-licence-agpl"), i18n.T("Licence"), legalDocURL("LICENSE", licenceURL)).FontSize(px(t, fsCaption))
-		ui.Link(c.Key("about-licence-source"), i18n.T("Source code"), repoURL).FontSize(px(t, fsCaption))
-		ui.Link(c.Key("about-licence-notices"), i18n.T("Third-party notices"), legalDocURL("NOTICE", noticeURL)).FontSize(px(t, fsCaption))
+	caption(i18n.T("Copyright © 2026 %s and the Auralink contributors.", copyrightHolder))
+	caption(i18n.T("Auralink is free software under the GNU Affero General Public License, version 3, and comes with no warranty. Parts of it come from AudioSmith."))
+	ui.Row().Key("about-licence").Style(style.Gap(px(t, sp3)), style.Align(style.Center), style.Wrap(true)).Children(func() {
+		ui.Link(i18n.T("Website"), websiteURL).Key("about-website").Style(style.FontSize(px(t, fsCaption)))
+		ui.Link(i18n.T("Changelog"), changelogURL).Key("about-changelog").Style(style.FontSize(px(t, fsCaption)))
+		ui.Link(i18n.T("Licence"), legalDocURL("LICENSE", licenceURL)).Key("about-licence-agpl").Style(style.FontSize(px(t, fsCaption)))
+		ui.Link(i18n.T("Source code"), repoURL).Key("about-licence-source").Style(style.FontSize(px(t, fsCaption)))
+		ui.Link(i18n.T("Third-party notices"), legalDocURL("NOTICE", noticeURL)).Key("about-licence-notices").Style(style.FontSize(px(t, fsCaption)))
 	})
-	ui.Row(c.Key("about-icons")).Gap(px(t, 6)).AlignItems(ui.Center).Wrap().Children(func() {
-		caption(c, i18n.T("Icons: Solar by 480 Design, under CC BY 4.0 (@iconify-json/solar %s).", icons.SolarVersion))
-		ui.Link(c, i18n.T("Licence"), "https://creativecommons.org/licenses/by/4.0/").FontSize(px(t, fsCaption))
+	ui.Row().Key("about-icons").Style(style.Gap(px(t, 6)), style.Align(style.Center), style.Wrap(true)).Children(func() {
+		caption(i18n.T("Icons: Solar by 480 Design, under CC BY 4.0 (@iconify-json/solar %s).", icons.SolarVersion))
+		ui.Link(i18n.T("Licence"), "https://creativecommons.org/licenses/by/4.0/").Style(style.FontSize(px(t, fsCaption)))
 	})
 
-	a.updateSettingsSection(c) // updates.go
+	a.updateSettingsSection() // updates.go
 
-	sectionTitle(c, i18n.T("Self-check"))
-	settingRow(c, "about-check", i18n.T("Check Auralink"), i18n.T("The library, the helper, the data folder, the network, the Keychain and the permissions."), func() {
-		if a.selfChecking {
-			ui.Spinner(c)
-		}
-		if ui.Button(c.Key("about-check"), i18n.T("Run the check")).Disabled(a.selfChecking).Clicked() {
+	sectionTitle(i18n.T("Self-check"))
+	settingRow("about-check", i18n.T("Check Auralink"), i18n.T("The library, the helper, the data folder, the network, the Keychain and the permissions."), func() {
+		ui.Show(
+			func() bool { a.rev.Get(); return a.selfChecking },
+			func() { ui.Spinner() },
+		)
+		ui.Button(i18n.T("Run the check")).Key("about-check").Disabled(func() bool { a.rev.Get(); return a.selfChecking }).OnClick(func() {
 			a.runSelfCheck()
+		})
+	})
+	ui.Dynamic(func() {
+		a.rev.Get()
+		for _, ch := range a.checks {
+			ui.Row().Key("check-"+ch.id).Style(style.Gap(px(t, sp2)), style.Align(style.Start)).Children(func() {
+				mark, col := icons.CheckCircle, style.Palette.Success
+				switch ch.status {
+				case "warn":
+					mark, col = icons.DangerTriangle, style.Palette.Warning
+				case "fail":
+					mark, col = icons.CloseCircle, style.Palette.Danger
+				}
+				ui.Icon(mark.Linear).Style(style.Width(px(t, 14)), style.Height(px(t, 14)), style.TextColor(col), style.NoShrink(true), style.Margin(px(t, 2), 0, 0, 0))
+				ui.Text(ch.title).Style(style.Width(px(t, 150)))
+				ui.Text(ch.detail).Style(style.FontSize(px(t, fsCaption)), style.TextColor(style.Palette.TextMuted), style.Grow(1), style.MinWidth(0))
+			})
 		}
 	})
-	for _, ch := range a.checks {
-		ui.Row(c.Key("check-" + ch.id)).Gap(px(t, sp2)).AlignItems(ui.Start).Children(func() {
-			mark, col := icons.CheckCircle, t.Success
-			switch ch.status {
-			case "warn":
-				mark, col = icons.DangerTriangle, t.Warning
-			case "fail":
-				mark, col = icons.CloseCircle, t.Danger
-			}
-			ui.Icon(c, mark.Linear).Size(px(t, 14), px(t, 14)).TextColor(col).Shrink(0).Margin(px(t, 2), 0, 0)
-			ui.Text(c, ch.title).Width(px(t, 150))
-			ui.Text(c, ch.detail).FontSize(px(t, fsCaption)).TextColor(t.TextMuted).Grow(1).MinWidth(0)
-		})
-	}
 
-	sectionTitle(c, i18n.T("Report a problem"))
-	settingRow(c, "about-copy", i18n.T("Copy diagnostics"), i18n.T("Versions, the machine, folders and the self-check: no text, audio or keys."), func() {
-		if ui.Button(c.Key("about-copy"), i18n.T("Copy")).Clicked() {
+	sectionTitle(i18n.T("Report a problem"))
+	settingRow("about-copy", i18n.T("Copy diagnostics"), i18n.T("Versions, the machine, folders and the self-check: no text, audio or keys."), func() {
+		ui.Button(i18n.T("Copy")).Key("about-copy").OnClick(func() {
 			c.WriteClipboard(a.diagnosticsText())
 			a.toast(i18n.T("Diagnostics copied"))
-		}
+		})
 	})
-	settingRow(c, "about-bundle", i18n.T("Save a diagnostic bundle"), i18n.T("A ZIP of the diagnostics, the logs and the settings (keys are never in them), to attach to a report."), func() {
-		if ui.Button(c.Key("about-bundle"), i18n.T("Save…")).Clicked() {
+	settingRow("about-bundle", i18n.T("Save a diagnostic bundle"), i18n.T("A ZIP of the diagnostics, the logs and the settings (keys are never in them), to attach to a report."), func() {
+		ui.Button(i18n.T("Save…")).Key("about-bundle").OnClick(func() {
 			a.saveBundle()
-		}
+		})
 	})
-	settingRow(c, "about-bug", i18n.T("Report a bug"), i18n.T("Opens a new issue on GitHub in your browser, with the diagnostics filled in. Nothing is sent until you submit it."), func() {
-		if ui.Button(c.Key("about-bug"), i18n.T("Report…")).Clicked() {
+	settingRow("about-bug", i18n.T("Report a bug"), i18n.T("Opens a new issue on GitHub in your browser, with the diagnostics filled in. Nothing is sent until you submit it."), func() {
+		ui.Button(i18n.T("Report…")).Key("about-bug").OnClick(func() {
 			u := a.bugReportURL()
 			if a.win == nil {
-				c.Services().OpenURL(u)
+				c.OpenURL(u)
 			} else {
 				go mygo.Shell.OpenExternal(u)
 			}
-		}
+		})
 	})
 }

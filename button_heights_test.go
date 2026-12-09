@@ -3,6 +3,7 @@ package main
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/hehehai/Auralink/internal/icons"
 )
@@ -14,21 +15,22 @@ func TestButtonHeights(t *testing.T) {
 	var els []ui.Element
 	var hs []float32
 	names := []string{"ui.Button", "primary", "primaryIcon", "secondaryIcon", "ghost", "ghostIcon", "dropButton", "record"}
-	view := func(c *ui.Context) {
+	view := func() {
+		c := ui.Current()
 		th := *c.Theme()
 		styleTheme(&th)
 		c.SetTheme(&th)
 		els = els[:0]
-		ui.Row(c).Gap(8).AlignItems(ui.Start).Children(func() {
+		ui.Row().Style(s.Gap(8), s.Align(s.Start)).Children(func() {
 			els = append(els,
-				ui.Button(c.Key("a"), "Secondary"),
-				primaryButton(c.Key("b"), "Primary"),
-				primaryIconButton(c.Key("c"), icons.Play, "Primary icon"),
-				secondaryIconButton(c.Key("d"), icons.Refresh, "Secondary icon"),
-				ghostButton(c.Key("e"), "Ghost"),
-				ghostIconButton(c.Key("f"), icons.Refresh, "Ghost icon"),
-				dropButton(c.Key("g"), icons.Refresh, "Drop"),
-				recordButton(c.Key("h"), "Record"),
+				ui.Button("Secondary").Key("a"),
+				primaryButton("Primary"),
+				primaryIconButton(icons.Play, "Primary icon"),
+				secondaryIconButton(icons.Refresh, "Secondary icon"),
+				ghostButton("Ghost"),
+				ghostIconButton(icons.Refresh, "Ghost icon"),
+				dropButton(icons.Refresh, "Drop"),
+				recordButton("Record"),
 			)
 		})
 		hs = hs[:0]
@@ -57,14 +59,17 @@ func TestNumberInput(t *testing.T) {
 	v := 1000.0
 	changes := 0
 	var stepsH float32
-	view := func(c *ui.Context) {
+	view := func() {
+		c := ui.Current()
 		th := *c.Theme()
 		styleTheme(&th)
 		c.SetTheme(&th)
-		ui.Column(c).Padding(20).AlignItems(ui.Start).Children(func() {
-			if numberInput(c.Key("keep"), &v, 0, 1010, 10, numOpts{Label: "Keep at most", Width: 180}) {
+		ui.Column().Style(s.Padding(20), s.Align(s.Start)).Children(func() {
+			vSig := ui.NewSignal(v)
+			numberInput(vSig, 0, 1010, 10, numOpts{Label: "Keep at most", Width: 180, OnChange: func(nv float64) {
+				v = nv
 				changes++
-			}
+			}})
 		})
 	}
 	tt := ui.NewTester(view, 400, 200)

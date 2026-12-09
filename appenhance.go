@@ -136,6 +136,7 @@ func (a *app) setRules(r appctx.Rules) {
 	a.aeRules = r.Normalized()
 	a.aeRules.Version = appctx.Version
 	a.aeBook.set(a.aeRules)
+	a.bump()
 	a.aeSaveSeq++
 	seq := a.aeSaveSeq
 	save := func() {
@@ -238,6 +239,7 @@ func (a *app) frontChanged(front proto.App) {
 		return
 	}
 	a.lastOther = front
+	a.bump()
 	if a.currentPage() == "app-enhancement" {
 		a.refreshPreview(false)
 	}
@@ -264,9 +266,11 @@ func (a *app) refreshPreview(force bool) {
 	*p = aePreview{app: app, seq: p.seq}
 	if app.BundleID == "" || !appctx.IsBrowser(app.BundleID, a.prefs.AppEnhancement.Browsers) || !a.helperReady() {
 		p.read = true
+		a.bump()
 		return
 	}
 	p.reading = true
+	a.bump()
 	seq := p.seq
 	helperCall(a, proto.MethodBrowserURL, proto.BrowserURLParams{BundleID: app.BundleID, PID: app.PID}, 2*time.Second,
 		func(res proto.BrowserURLResult, err error) {

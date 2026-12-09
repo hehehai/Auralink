@@ -11,25 +11,28 @@ import (
 )
 
 // feedbackSection builds Settings → Feedback.
-func (a *app) feedbackSection(c *ui.Context) {
-	if a.fbWin != nil {
-		sectionTitle(c, i18n.T("Your feedback"))
-		ui.Column(c.Key("fb-panel-box")).Children(func() { a.fbWin.HistoryPanel(c) })
-	}
-	a.fbOtherWays(c)
+func (a *app) feedbackSection() {
+	ui.Show(
+		func() bool { a.rev.Get(); return a.fbWin != nil },
+		func() {
+			sectionTitle(i18n.T("Your feedback"))
+			ui.Column().Key("fb-panel-box").Children(func() { a.fbWin.HistoryPanel() })
+		},
+	)
+	a.fbOtherWays()
 }
 
 // fbOtherWays: the site's form, and an issue on GitHub (public).
-func (a *app) fbOtherWays(c *ui.Context) {
-	sectionTitle(c, i18n.T("Other ways"))
-	settingRowNote(c, "fb-web", i18n.T("Send feedback on the web"), "actnow.dev", func() {
-		if ui.Button(c.Key("fb-web-open"), i18n.T("Open")).Clicked() {
+func (a *app) fbOtherWays() {
+	sectionTitle(i18n.T("Other ways"))
+	settingRowNote("fb-web", i18n.T("Send feedback on the web"), "actnow.dev", func() {
+		ui.Button(i18n.T("Open")).Key("fb-web-open").OnClick(func() {
 			openExternal(a.fbWebURL())
-		}
+		})
 	})
-	settingRowNote(c, "fb-github", i18n.T("Or open an issue on GitHub"), i18n.T("Public: anyone can read it. Settings → About → Report a bug fills in the diagnostics."), func() {
-		if ui.Button(c.Key("fb-github-open"), i18n.T("Open GitHub")).Clicked() {
+	settingRowNote("fb-github", i18n.T("Or open an issue on GitHub"), i18n.T("Public: anyone can read it. Settings → About → Report a bug fills in the diagnostics."), func() {
+		ui.Button(i18n.T("Open GitHub")).Key("fb-github-open").OnClick(func() {
 			openExternal(issuesURL)
-		}
+		})
 	})
 }

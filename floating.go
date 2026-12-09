@@ -29,7 +29,7 @@ const hudSmoothing = false
 
 // hudContent is the content of a floating window showing view: its text
 // as hudSmoothing says (ui.Content.FontSmoothing).
-func hudContent(view func(*ui.Context)) *ui.Content {
+func hudContent(view func()) *ui.Content {
 	return ui.View(view).FontSmoothing(hudSmoothing)
 }
 

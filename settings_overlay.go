@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/plugins/glass"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/hehehai/Auralink/internal/i18n"
 	"github.com/hehehai/Auralink/internal/overlay/layout"
@@ -28,11 +29,25 @@ import (
 
 // overlayForm is the section's controls.
 type overlayForm struct {
-	position                int // 0 bottom, 1 top
-	opacity, radius, margin float64
-	showTime                bool
+	position *ui.Signal[int] // 0 bottom, 1 top
+	opacity  *ui.Signal[float64]
+	radius   *ui.Signal[float64]
+	margin   *ui.Signal[float64]
+	showTime *ui.Signal[bool]
 	// saveAt is when the last change waits to be saved (zero: saved).
 	saveAt time.Time
+}
+
+func (a *app) initOverlayForm() {
+	f := &a.settingsForm.ovStyle
+	if f.position != nil {
+		return
+	}
+	f.position = ui.NewSignal(0)
+	f.opacity = ui.NewSignal(0.85)
+	f.radius = ui.NewSignal(18.0)
+	f.margin = ui.NewSignal(24.0)
+	f.showTime = ui.NewSignal(false)
 }
 
 // Bounds of the sliders (settings.normalize keeps wider ones).
@@ -48,16 +63,21 @@ var overlayPositions = []string{"bottom", "top"}
 // loadOverlayForm sets the controls from the settings, unless a change
 // waits to be saved (the sliders move).
 func (a *app) loadOverlayForm() {
+	a.initOverlayForm()
 	f := &a.settingsForm.ovStyle
 	if !f.saveAt.IsZero() {
 		return
 	}
 	o := a.prefs.Overlay
-	f.position = 0
+	pos := 0
 	if o.Position == "top" {
-		f.position = 1
+		pos = 1
 	}
-	f.opacity, f.radius, f.margin, f.showTime = o.Opacity, o.Radius, o.Margin, o.ShowTime
+	f.position.Set(pos)
+	f.opacity.Set(o.Opacity)
+	f.radius.Set(o.Radius)
+	f.margin.Set(o.Margin)
+	f.showTime.Set(o.ShowTime)
 }
 
 // overlayEdited applies the controls: at once to the overlay and the
@@ -65,14 +85,15 @@ func (a *app) loadOverlayForm() {
 func (a *app) overlayEdited() {
 	f := &a.settingsForm.ovStyle
 	o := settings.Overlay{
-		Position: overlayPositions[min(max(f.position, 0), 1)],
-		Opacity:  math.Round(f.opacity*100) / 100,
-		Radius:   math.Round(f.radius),
-		Margin:   math.Round(f.margin),
-		ShowTime: f.showTime,
+		Position: overlayPositions[min(max(f.position.Peek(), 0), 1)],
+		Opacity:  math.Round(f.opacity.Peek()*100) / 100,
+		Radius:   math.Round(f.radius.Peek()),
+		Margin:   math.Round(f.margin.Peek()),
+		ShowTime: f.showTime.Peek(),
 	}
 	a.prefs.Overlay = o
 	a.overlayRestyle() // overlay.go
+	a.bump()
 	if a.win == nil {
 		a.updateSettings(func(s *settings.Settings) { s.Overlay = o })
 		return
@@ -92,39 +113,41 @@ func (a *app) overlayEdited() {
 }
 
 // overlaySettings is the Overlay style section of the settings dialog.
-func (a *app) overlaySettings(c *ui.Context) {
-	t := c.Theme()
+func (a *app) overlaySettings() {
+
+	t := viewTheme()
+	a.initOverlayForm()
 	f := &a.settingsForm.ovStyle
-	slider := func(key, label string, value *float64, lo, hi, step float64, text string) {
-		ui.Row(c).Gap(px(t, sp3)).AlignItems(ui.Center).Children(func() {
-			if ui.Slider(c.Key(key), value, lo, hi).Step(step).Label(label).Width(px(t, 160)).Shrink(1).MinWidth(px(t, 100)).Changed() {
+	slider := func(key, label string, value *ui.Signal[float64], lo, hi, step float64, text func() string) {
+		ui.Row().Style(style.Gap(px(t, sp3)), style.Align(style.Center)).Children(func() {
+			ui.Slider(value, lo, hi).Key(key).Step(step).Label(label).Style(style.Width(px(t, 160)), style.Shrink(1), style.MinWidth(px(t, 100))).OnChange(func() {
 				a.overlayEdited()
-			}
-			ui.Text(c, text).FontSize(px(t, fsCaption)).TextColor(tok(t).Text2).Font("monospace").Width(px(t, 40)).Shrink(0).SingleLine()
+			})
+			ui.Text(text).Style(style.FontSize(px(t, fsCaption)), style.TextColor(uiTok.Text2), style.Font("monospace"), style.Width(px(t, 40)), style.NoShrink(true), style.SingleLine(true))
 		})
 	}
-	settingRow(c, "ov-position", i18n.T("Position"), i18n.T("On the display under the pointer, centred."), func() {
-		if ui.Segmented(c.Key("ov-position-seg"), &f.position, i18n.T("Bottom centre"), i18n.T("Top centre")).Label(i18n.T("Position")).Changed() {
+	settingRow("ov-position", i18n.T("Position"), i18n.T("On the display under the pointer, centred."), func() {
+		ui.Segmented(f.position, i18n.T("Bottom centre"), i18n.T("Top centre")).Key("ov-position-seg").Label(i18n.T("Position")).OnChange(func() {
 			a.overlayEdited()
-		}
+		})
 	})
-	settingRow(c, "ov-margin", i18n.T("Distance from the edge"), i18n.T("From the bottom or the top of the screen, above the Dock and below the menu bar."), func() {
-		slider("ov-margin-slider", i18n.T("Distance from the edge"), &f.margin, 0, ovMaxMargin, 4, fmt.Sprintf("%.0f", f.margin))
+	settingRow("ov-margin", i18n.T("Distance from the edge"), i18n.T("From the bottom or the top of the screen, above the Dock and below the menu bar."), func() {
+		slider("ov-margin-slider", i18n.T("Distance from the edge"), f.margin, 0, ovMaxMargin, 4, func() string { return fmt.Sprintf("%.0f", f.margin.Get()) })
 	})
-	settingRow(c, "ov-opacity", i18n.T("Opacity"), i18n.T("Of the dark face over the blurred desktop: lower lets more of what is behind show through."), func() {
-		slider("ov-opacity-slider", i18n.T("Opacity"), &f.opacity, 0.5, 1, 0.05, fmt.Sprintf("%.0f%%", f.opacity*100))
+	settingRow("ov-opacity", i18n.T("Opacity"), i18n.T("Of the dark face over the blurred desktop: lower lets more of what is behind show through."), func() {
+		slider("ov-opacity-slider", i18n.T("Opacity"), f.opacity, 0.5, 1, 0.05, func() string { return fmt.Sprintf("%.0f%%", f.opacity.Get()*100) })
 	})
-	settingRow(c, "ov-radius", i18n.T("Corner radius"), i18n.T("The answer card takes the same corners."), func() {
-		slider("ov-radius-slider", i18n.T("Corner radius"), &f.radius, 0, ovMaxRadius, 1, fmt.Sprintf("%.0f", f.radius))
+	settingRow("ov-radius", i18n.T("Corner radius"), i18n.T("The answer card takes the same corners."), func() {
+		slider("ov-radius-slider", i18n.T("Corner radius"), f.radius, 0, ovMaxRadius, 1, func() string { return fmt.Sprintf("%.0f", f.radius.Get()) })
 	})
-	settingRow(c, "ov-time", i18n.T("Show the recording time"), i18n.T("Off, the overlay shows only the feature's icon and the waveform."), func() {
-		if ui.Switch(c.Key("ov-time-switch"), &f.showTime).Label(i18n.T("Show the recording time")).Changed() {
+	settingRow("ov-time", i18n.T("Show the recording time"), i18n.T("Off, the overlay shows only the feature's icon and the waveform."), func() {
+		ui.Switch(f.showTime, "").Key("ov-time-switch").Label(i18n.T("Show the recording time")).OnChange(func() {
 			a.overlayEdited()
-		}
+		})
 	})
 
-	sectionTitle(c, i18n.T("Preview"))
-	a.overlayPreview(c)
+	sectionTitle(i18n.T("Preview"))
+	a.overlayPreview()
 }
 
 // previewSession is the recording the preview shows: Transcribe, seven
@@ -162,39 +185,51 @@ const (
 // it (the bottom or the top, the distance from the edge to scale with the
 // card), as opaque, as round, with the time when it shows it. A change
 // shows at once.
-func (a *app) overlayPreview(c *ui.Context) {
-	t := c.Theme()
-	o := a.prefs.Overlay
-	w := layout.RowWidth(o.ShowTime, 0) + 2*layout.PillPadX
+func (a *app) overlayPreview() {
+
+	t := viewTheme()
+	f := &a.settingsForm.ovStyle
 	cardH := px(t, ovPreviewH)
-	// The distance from the edge, from none to ovMaxMargin, across the
-	// card's room.
 	room := max(cardH-layout.PillH-2*px(t, ovPreviewInset), 0)
-	off := px(t, ovPreviewInset) + room*float32(min(max(o.Margin, 0), ovMaxMargin)/ovMaxMargin)
-	radius := faceRadius(o, ovRecording, layout.PillH)
-	ui.Box(c.Key("ov-preview")).FillWidth().MinWidth(0).Height(cardH).Shrink(0).Radius(px(t, ovPreviewRadius)).Clip().
-		Background(ui.RGB(40, 90, 170)).Label(i18n.T("Preview of the overlay")).Children(func() {
+
+	ui.Box().Key("ov-preview").Style(style.Width(style.Fill), style.MinWidth(0), style.Height(cardH), style.NoShrink(true), style.Radius(px(t, ovPreviewRadius)), style.Overflow(style.Clip), style.Background(style.RGB(40, 90, 170))).Label(i18n.T("Preview of the overlay")).Children(func() {
 		if bg := ovPreviewBackground(); bg != nil {
-			ui.Image(c, bg).Absolute().Left(0).Top(0).Right(0).Bottom(0).Fit(ui.Cover)
+			ui.Image(bg).Fit(ui.Cover).Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0))
 		}
-		place := ui.Row(c).Absolute().Left(0).Right(0).Height(layout.PillH).Justify(ui.Center)
-		if o.Position == "top" {
-			place.Top(off)
-		} else {
-			place.Bottom(off)
-		}
-		place.Children(func() {
-			c.SetTheme(overlayTheme())
-			ui.Box(c.Key("ov-preview-pill")).Size(float32(w), layout.PillH).Shrink(0).Children(func() {
-				// The blur of what is under it, then the face, positioned
-				// too to paint over the blur.
-				ui.Box(c).Absolute().Fill().Radius(radius).Material(glass.Blur{Radius: 8})
-				face := ui.Column(c.Key("ov-preview-face")).Absolute().Left(0).Top(0).Right(0).Bottom(0)
-				faceStyle(face, o, ovRecording, layout.PillH).Children(func() {
-					overlayPill(c, previewSession(), ovRecording, pillLook{time: o.ShowTime, w: w})
+		ui.Dynamic(func() {
+			// Track all preview-affecting signals directly.
+			pos := f.position.Get()
+			margin := f.margin.Get()
+			opacity := f.opacity.Get()
+			rad := f.radius.Get()
+			showTime := f.showTime.Get()
+			o := settings.Overlay{
+				Position: overlayPositions[min(max(pos, 0), 1)],
+				Opacity:  math.Round(opacity*100) / 100,
+				Radius:   math.Round(rad),
+				Margin:   math.Round(margin),
+				ShowTime: showTime,
+			}
+			w := layout.RowWidth(o.ShowTime, 0) + 2*layout.PillPadX
+			off := px(t, ovPreviewInset) + room*float32(min(max(o.Margin, 0), ovMaxMargin)/ovMaxMargin)
+			radius := faceRadius(o, ovRecording, layout.PillH)
+			placeAttrs := []style.Attr{style.Position(style.Absolute), style.Left(0), style.Right(0), style.Height(layout.PillH), style.Justify(style.Center)}
+			if o.Position == "top" {
+				placeAttrs = append(placeAttrs, style.Top(off))
+			} else {
+				placeAttrs = append(placeAttrs, style.Bottom(off))
+			}
+			ui.Row().Style(placeAttrs...).Children(func() {
+				ui.Box().Key("ov-preview-pill").Style(style.Width(float32(w)), style.Height(layout.PillH), style.NoShrink(true)).Children(func() {
+					// The blur of what is under it, then the face, positioned
+					// too to paint over the blur.
+					ui.Box().Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill), style.Radius(radius)).Material(glass.Blur{Radius: 8})
+					face := ui.Column().Key("ov-preview-face").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0))
+					faceStyle(face, o, ovRecording, layout.PillH).Children(func() {
+						overlayPill(previewSession(), ovRecording, pillLook{time: o.ShowTime, w: w})
+					})
 				})
 			})
-			c.SetTheme(t)
 		})
 	})
 }

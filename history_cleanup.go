@@ -105,7 +105,9 @@ func (a *app) askCleanup(next settings.History) {
 				return
 			}
 			if n > 0 {
+				hs.init()
 				hs.pruneAsk, hs.pruneN, hs.pruneTo = true, n, next
+				hs.pruneAskSig.Set(true)
 				return
 			}
 			a.saveCleanup(next)

@@ -79,6 +79,7 @@ func TestFamilyShortcutConflict(t *testing.T) {
 	frames(tt)
 	r := &a.fui("transcribe").rows[0]
 	r.custom, r.text, r.edited = true, "globe", true
+	a.bump()
 	frames(tt)
 	if !has(tt, "Also used by VoxtNew (Transcribe)") {
 		t.Errorf("typing: %q", tt.Texts())

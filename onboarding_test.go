@@ -52,6 +52,7 @@ func TestOnboardingSteps(t *testing.T) {
 		t.Fatalf("dialog %+v", a.provDlg)
 	}
 	a.provDlg.open = false
+	a.bump()
 	click(t, tt, "Continue")
 	if a.ob.step != obTranscribe || !has(tt, "Try Transcribe") || !has(tt, "Skip this step") {
 		t.Fatalf("transcribe: step %d %q", a.ob.step, tt.Texts())
@@ -62,7 +63,8 @@ func TestOnboardingSteps(t *testing.T) {
 		t.Fatal("Continue moved on without a try")
 	}
 	// Start without a service: why, on the step.
-	a.ob.block = a.obTry("") // the guide's Start (Home's, under it, has the same label)
+	a.ob.block = a.obTry("")
+	a.bump() // the guide's Start (Home's, under it, has the same label)
 	if !has(tt, "No speech service is set up.") {
 		t.Errorf("blocked: %q", tt.Texts())
 	}
@@ -96,9 +98,9 @@ func TestOnboardingSteps(t *testing.T) {
 	}
 	a.navigate("/settings/general")
 	frames(tt)
-	tt.Scroll(windowWidth*0.7, windowHeight*0.6, 0, 600) // the row is under the fold
+	tt.Scroll(ui.Point{X: windowWidth * 0.7, Y: windowHeight * 0.6}, 0, 600) // the row is under the fold
 	click(t, tt, "Open the setup guide")
-	if !a.ob.open || a.settingsOpen || a.ob.step != obWelcome {
+	if !a.ob.open || a.settingsOpen.Peek() || a.ob.step != obWelcome {
 		t.Errorf("reopen: %v %v %d", a.ob.open, a.settingsOpen, a.ob.step)
 	}
 	tt.Key(0, ui.KeyEscape)
@@ -263,7 +265,7 @@ func TestOnboardingStepsOneLine(t *testing.T) {
 			if lang != "en" {
 				a.updateSettings(func(s *settings.Settings) { s.General.Language = lang })
 			}
-			tt.SetSize(size[0], size[1])
+			tt.Resize(float32(size[0]), float32(size[1]))
 			for _, step := range []int{obTranscribe, obTranslate, obRewrite} {
 				a.ob.passed[step] = true
 			}

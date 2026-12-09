@@ -112,6 +112,7 @@ func TestFamilyKeySave(t *testing.T) {
 	a.openProviderDialog(providers.LLM, "deepseek")
 	drain()
 	a.provDlg.key = "sk-deepseek-0000001234"
+	a.bump()
 	frames(tt)
 	if !a.provDlg.fam.share || !has(tt, "Let other ActNow apps on this Mac use this key") {
 		t.Fatalf("no checked box: %+v %q", a.provDlg.fam, firstTexts(tt))
@@ -156,6 +157,7 @@ func TestFamilyKeyAlone(t *testing.T) {
 	a.openProviderDialog(providers.LLM, "deepseek")
 	drain()
 	a.provDlg.key = "sk-deepseek-0000001234"
+	a.bump()
 	frames(tt)
 	if has(tt, "Let other ActNow apps on this Mac use this key") {
 		t.Fatalf("a sharing checkbox without another ActNow app: %q", firstTexts(tt))
@@ -214,6 +216,7 @@ func TestFamilyKeyOffer(t *testing.T) {
 	a.openProviderDialog(providers.LLM, "deepseek")
 	drain()
 	a.provDlg.key = "sk-new-000000000c3d4"
+	a.bump()
 	frames(tt)
 	if !has(tt, "Shared across ActNow: the other apps get the new key too.") {
 		t.Errorf("no note: %q", tt.Texts())

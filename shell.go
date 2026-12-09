@@ -21,9 +21,9 @@ import (
 	"os"
 	"strings"
 	"sync/atomic"
-	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/hehehai/Auralink/internal/core"
 	"github.com/hehehai/Auralink/internal/i18n"
@@ -53,7 +53,7 @@ const (
 var baseFontSize = ui.LightTheme().FontSize
 
 // px scales a size in DIPs designed at 100 % to the theme in use:
-// ui.Text(c, s).FontSize(px(t, 12)).
+// ui.Text(s).Style(s.FontSize(px(t, 12))).
 func px(t *ui.Theme, n float32) float32 { return n * t.FontSize / baseFontSize }
 
 // shellState is the shell's view state and the services it owns.
@@ -61,12 +61,16 @@ type shellState struct {
 	router *ui.Router
 	// nav is the sidebar's choice; navShown the router path it was last
 	// synced from (see syncNav).
-	nav, navShown string
-	lastSettings  string // settings section shown last
+	nav          *ui.Signal[string]
+	navShown     string
+	lastSettings string // settings section shown last
 	// The settings dialog (0.3): open, and the router of its sections
 	// ("/general"), which navigate drives from "/settings/…" paths.
-	settingsOpen bool
+	settingsOpen *ui.Signal[bool]
 	setRouter    *ui.Router
+
+	uiEpoch  *ui.Signal[int] // bumped on locale / UI scale / reduce-motion changes
+	themeSig *ui.Signal[int] // bumped on theme / scale changes
 
 	bus      *core.Bus
 	settings settings.Service
@@ -82,27 +86,42 @@ type shellState struct {
 
 	version string // the app's, beside Settings in the sidebar; "" in tests
 
-	paletteOpen  bool
-	paletteQuery string
-	paletteSel   int
-	sheetOpen    bool
-	noticesOpen  bool // the rail's popover of notifications
-	logsPanel    bool
-	logsSource   string
-	logsQuery    string
+	paletteOpen  *ui.Signal[bool]
+	paletteQuery *ui.Signal[string]
+	paletteSel   *ui.Signal[int]
+	sheetOpen    *ui.Signal[bool]
+	noticesOpen  *ui.Signal[bool] // the rail's popover of notifications
+	logsPanel    *ui.Signal[bool]
+	logsSource   *ui.Signal[string]
+	logsQuery    *ui.Signal[string]
 	logSel       logSelection // the lines selected (shell_logs_select.go)
 	logsHeight   float32
 	logsDirty    atomic.Bool // a redraw for new lines is on its way
+	logsRev      *ui.Signal[int]
 
 	navState          // shell_nav.go
 	menuLocale string // locale the native menu was built in
 	hasMenu    bool   // the app runs (not a test): it has a menu bar to build
+	mainCtx    atomic.Pointer[ui.Context]
 }
 
 func newShellState() shellState {
 	return shellState{
 		router:       ui.NewRouter("/home"),
+		nav:          ui.NewSignal("/home"),
 		setRouter:    ui.NewRouter("/general"),
+		settingsOpen: ui.NewSignal(false),
+		uiEpoch:      ui.NewSignal(0),
+		themeSig:     ui.NewSignal(0),
+		paletteOpen:  ui.NewSignal(false),
+		paletteQuery: ui.NewSignal(""),
+		paletteSel:   ui.NewSignal(0),
+		sheetOpen:    ui.NewSignal(false),
+		noticesOpen:  ui.NewSignal(false),
+		logsPanel:    ui.NewSignal(false),
+		logsSource:   ui.NewSignal(""),
+		logsQuery:    ui.NewSignal(""),
+		logsRev:      ui.NewSignal(0),
 		lastSettings: "general",
 		logsHeight:   220,
 		prefs:        settings.Defaults(),
@@ -115,7 +134,7 @@ func newShellState() shellState {
 // until main's wiring (connectShell) adds the files.
 func (a *app) openShell(lib *library) {
 	a.bus = lib.bus
-	a.router.Transition = ui.TransitionFade
+	a.router.Transition = ui.PageFade
 	a.settings = lib.settings
 	a.prefs = lib.settings.Get()
 	notes, err := notify.Open(context.Background(), lib.store.Documents(), a.bus)
@@ -125,6 +144,7 @@ func (a *app) openShell(lib *library) {
 	a.notes = notes
 	a.notices, _ = notes.List(context.Background())
 	a.logs = logs.New(logs.Options{Bus: a.bus, Redact: redact.Text})
+	a.initSettingsForm()
 	a.loadSettingsForm()
 
 	core.On(a.bus, func(ev core.NotificationPosted) {
@@ -134,9 +154,19 @@ func (a *app) openShell(lib *library) {
 		a.post(func() { a.settingsChanged(ev.Old, ev.New) })
 	})
 	core.On(a.bus, func(core.LogAppended) {
-		// Many lines may come at once: one redraw for all of them.
+		// Many lines may come at once: one update for all of them.
 		if a.logsDirty.CompareAndSwap(false, true) {
-			a.post(func() { a.logsDirty.Store(false) })
+			run := func() {
+				a.logsDirty.Store(false)
+				a.logsRev.Set(a.logsRev.Peek() + 1)
+			}
+			if a.win == nil && a.postQueue == nil {
+				if mc := a.mainCtx.Load(); mc != nil {
+					mc.Post(run)
+					return
+				}
+			}
+			a.post(run)
 		}
 	})
 	a.applyLocale()
@@ -185,11 +215,13 @@ func (a *app) navigate(path string) {
 		a.openSettings("/" + rest)
 		return
 	}
-	a.settingsOpen = false
+	a.settingsOpen.Set(false)
 	if path == a.router.Path() {
+		a.syncNav()
 		return
 	}
 	a.router.Push(path)
+	a.syncNav()
 	a.pageShown(path) // pages.go
 }
 
@@ -240,44 +272,68 @@ func startHidden(atLogin bool, g settings.General) bool {
 	return atLogin && g.MenuBar && g.CloseToTray
 }
 
-func (a *app) view(c *ui.Context) {
-	a.applyTheme(c)
-	t := c.Theme()
-	if a.win == nil || a.prefs.Appearance.ReduceMotion {
-		// Tests and snapshots show every change at once, as does the
-		// user's Reduce motion.
-		c.DisableAnimations()
-	}
-	for _, m := range a.toasts {
-		c.Toast(m)
-	}
-	a.toasts = nil
-	a.shortcuts(c)
-	a.syncNav()
-
-	ui.Column(c).Fill().AlignItems(ui.Stretch).Children(func() {
-		a.sidebarFrame(c, func() { // shell_nav.go: the sidebar or the icon rail
-			a.pages(c)
-			if a.logsPanel && section(a.router.Path()) != "/logs" {
-				// At most half the window: the page keeps its header and
-				// its first controls (at 680×440 too).
-				_, wh := c.Size()
-				ph := min(px(t, a.logsHeight), max(px(t, 120), wh/2-px(t, sp6)))
-				ui.Divider(c)
-				ui.Column(c.Key("logs-panel")).Height(ph).Shrink(0).Children(func() {
-					a.logsView(c, true)
-				})
-			}
-		})
+func (a *app) view() {
+	c := ui.Current()
+	a.mainCtx.Store(c)
+	a.applyTheme()
+	ui.Effect(func() {
+		a.themeSig.Get()
+		a.applyTheme()
 	})
-	a.settingsDialog(c) // shell_settings.go
-	a.updatePanel(c)    // updates_view.go: over Settings, whose About asks for it
-	a.historyDialog(c)
-	a.onboarding(c)         // onboarding_view.go
-	a.providerDialogView(c) // providers_dialog.go: over the page and the setup guide
-	a.palette(c)
-	a.shortcutSheet(c)
-	a.toastsView(c) // last: over dialogs too
+	ui.Effect(func() {
+		a.toastSig.Get()
+		for _, m := range a.toasts {
+			c.Toast(m)
+		}
+		a.toasts = nil
+	})
+	ui.Watch(func() string { return section(a.router.Path()) }, func(p, _ string) {
+		if p != a.navShown {
+			a.navShown = p
+			a.nav.Set(p)
+		}
+	})
+
+	ui.Dynamic(func() {
+		a.uiEpoch.Get()
+		t := c.Theme()
+		if a.win == nil || a.prefs.Appearance.ReduceMotion {
+			// Tests and snapshots show every change at once, as does the
+			// user's Reduce motion.
+			c.DisableAnimations()
+		}
+		a.shortcuts()
+		a.syncNav()
+
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch)).Children(func() {
+			a.sidebarFrame(func() { // shell_nav.go: the sidebar or the icon rail
+				a.pages()
+				ui.Show(
+					func() bool { return a.logsPanel.Get() && section(a.router.Path()) != "/logs" },
+					func() {
+						ui.Divider()
+						ui.Column().Key("logs-panel").Style(
+							s.Height(func() float32 {
+								wh := c.Size().Get().Height
+								return min(px(t, a.logsHeight), max(px(t, 120), wh/2-px(t, sp6)))
+							}),
+							s.NoShrink(true),
+						).Children(func() {
+							a.logsView(true)
+						})
+					},
+				)
+			})
+		})
+		a.settingsDialog() // shell_settings.go
+		a.updatePanel()    // updates_view.go: over Settings, whose About asks for it
+		a.historyDialog()
+		a.onboarding()         // onboarding_view.go
+		a.providerDialogView() // providers_dialog.go: over the page and the setup guide
+		a.palette()
+		a.shortcutSheet()
+		a.toastsView() // last: over dialogs too
+	})
 }
 
 // toastsView gives the toasts their place and look: small ink toasts in
@@ -286,52 +342,63 @@ func (a *app) view(c *ui.Context) {
 // window's bottom (MyGo's place) they covered the bars and cards there.
 // While the Settings dialog shows, they go to the foot of the dialog
 // instead.
-func (a *app) toastsView(c *ui.Context) {
+func (a *app) toastsView() {
+	c := ui.Current()
 	t := c.Theme()
-	k := tok(t)
-	ui.ToastViewportBase(c, func(vp ui.Element, toasts []ui.Toast) {
-		w, _ := c.Size()
-		page := a.pageWidth(c)
-		vp.AlignItems(ui.Center).Gap(px(t, sp2))
-		if a.settingsOpen {
-			// Over the Settings dialog's foot: its title row is at the top.
-			vp.Justify(ui.End).Padding(0, px(t, sp4), px(t, sp6+sp8))
-		} else {
-			vp.Justify(ui.Start).Padding(max(px(t, 4), (titleBarHeight-px(t, 36))/2), px(t, sp4), 0, w-page+px(t, sp4))
-		}
-		for _, ts := range toasts {
-			p := ui.ToastBase(c, ts)
-			box := p.Root.Row().AlignItems(ui.Center).Gap(px(t, sp3)).Padding(px(t, 9), px(t, 14)).Radius(px(t, radiusControl)).
-				MaxWidth(min(px(t, 480), page-px(t, sp8))).Background(k.Ink).TextColor(k.OnInk).Shadow(0, 6, 20, 0, ui.RGBA(0, 0, 0, 0.22))
-			// It fades out at the end.
-			const fade = 200 * time.Millisecond
-			switch left := p.Left(); {
-			case left > 0 && left < fade:
-				box.Opacity(float32(left) / float32(fade))
-				c.AnimationFrame()
-			case left > 0:
-				c.After(left - fade)
-			}
-			box.Children(func() {
-				ui.Text(c, ts.Title).MinWidth(0).Shrink(1)
-				if ts.Action == "" {
+	ui.ToastViewportBase(
+		func(vp ui.Element) {
+			vp.Style(
+				s.Align(s.Center),
+				s.AlignSelf(s.Center),
+				s.Gap(px(t, sp2)),
+				s.Dynamic(func() s.Attr {
+					if a.settingsOpen.Get() {
+						// Over the Settings dialog's foot: its title row is at the top.
+						return s.Of(s.Position(s.Absolute), s.Bottom(px(t, sp6+sp8)))
+					}
+					w := c.Size().Get().Width
+					page := a.pageWidth()
+					return s.Of(s.Margin(max(px(t, 4), (titleBarHeight-px(t, 36))/2), 0, 0, w-page))
+				}),
+			)
+		},
+		func(p ui.ToastParts) {
+			p.Root.Style(
+				s.Direction(s.Horizontal),
+				s.Align(s.Center),
+				s.Gap(px(t, sp3)),
+				s.Padding(px(t, 9), px(t, 14)),
+				s.Radius(px(t, radiusControl)),
+				s.MaxWidth(func() float32 { return min(px(t, 480), a.pageWidth()-px(t, sp8)) }),
+				s.Background(uiTok.Ink),
+				s.TextColor(uiTok.OnInk),
+				s.Shadow(s.BoxShadow{X: 0, Y: 6, Blur: 20, Spread: 0, Color: s.RGBA(0, 0, 0, 0.22)}),
+			)
+			p.Root.Children(func() {
+				ui.Text(p.Title).Style(s.MinWidth(0), s.Shrink(1))
+				if p.Action == "" {
 					return
 				}
-				b := p.ActionButton().Padding(px(t, 3), px(t, 8)).Radius(px(t, 6)).TextColor(k.OnInk).FontWeight(600).Label(ts.Action).Shrink(0)
-				if b.Hovered() {
-					b.Background(k.OnInk.Alpha(0.14))
-				}
-				b.Children(func() { ui.Text(c, ts.Action).SingleLine() })
+				b := p.ActionButton().Style(
+					s.Padding(px(t, 3), px(t, 8)),
+					s.Radius(px(t, 6)),
+					s.TextColor(uiTok.OnInk),
+					s.FontWeight(600),
+					s.NoShrink(true),
+					s.Hover(s.Background(s.LightDark(lightTokens.OnInk.Alpha(0.14), darkTokens.OnInk.Alpha(0.14)))),
+				).Label(p.Action)
+				b.Children(func() { ui.Text(p.Action).Style(s.SingleLine(true)) })
 			})
-		}
-	})
+		},
+	)
 }
 
 // syncNav makes the sidebar follow the router (Back, deep links, ⌘1…),
 // but not undo a choice in the sidebar the router has not seen yet.
 func (a *app) syncNav() {
 	if p := section(a.router.Path()); p != a.navShown {
-		a.nav, a.navShown = p, p
+		a.navShown = p
+		a.nav.Set(p)
 	}
 }
 

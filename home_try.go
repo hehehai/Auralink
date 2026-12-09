@@ -39,7 +39,7 @@ func (a *app) tryPlace(kind store.Kind, target proto.App) tryPlace {
 		}
 		return placeIgnore
 	}
-	if a.settingsOpen {
+	if a.settingsOpen.Peek() {
 		return placeNone
 	}
 	switch a.router.Path() {
@@ -62,6 +62,7 @@ func (a *app) tryStarted(place tryPlace, kind store.Kind, id string, n *sessionN
 	case placeOnboarding:
 		a.obTryStarted(id, n) // onboarding.go
 	}
+	a.bump()
 }
 
 // homeShowsTry says whether Home offers its Try area: until Auralink has

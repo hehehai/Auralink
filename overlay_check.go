@@ -220,7 +220,7 @@ func (a *app) overlayCheck(dir string) {
 			wide := layout.Frame(area, a.prefs.Overlay, max(layout.NoticeW2, layout.AnswerW), layout.CardMaxH+langMenuHeight()+ovLangGap)
 			bw, bh := wide.Width+60, wide.Height+40
 			region = mygo.Rectangle{X: wide.X - 30, Y: wide.Y + wide.Height - layout.Pad + 20 - bh, Width: bw, Height: bh}
-			opts := floatingWindowOptions("Auralink overlay check", bw, bh, ui.View(func(c *ui.Context) { ovCheckBackdrop(c, bd.dark) }))
+			opts := floatingWindowOptions("Auralink overlay check", bw, bh, ui.View(func() { ovCheckBackdrop(bd.dark) }))
 			opts.Transparent = false
 			back = mygo.NewWindow(opts)
 			showFloating(back, region.X, region.Y)

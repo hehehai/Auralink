@@ -64,7 +64,7 @@ func aeTester(t *testing.T) (*app, *fakeSupervisor, *ui.Tester) {
 	t.Helper()
 	a, fs, tt := newTestApp(t)
 	browserURLs(fs, map[string]string{chromeApp.BundleID: "https://github.com/hehehai/Auralink/pulls"})
-	tt.SetSize(windowWidth, 1600)
+	tt.Resize(windowWidth, 1600)
 	a.navigate("/app-enhancement")
 	frames(tt)
 	return a, fs, tt
@@ -110,6 +110,7 @@ func TestAppEnhancementEdit(t *testing.T) {
 	a, _, tt := aeTester(t)
 	a.setRules(sampleRules())
 	a.aePage.sel = "g-code"
+	a.initAE().selSig.Set("g-code")
 	frames(tt)
 	for _, s := range []string{"Team chat", "Code review", "Work browser", "2 apps", "2 websites", "Scene prompt", "github.com", "gitlab.com/acme/*", "Applies to"} {
 		if !has(tt, s) {
@@ -141,12 +142,14 @@ func TestAppEnhancementEdit(t *testing.T) {
 		t.Errorf("no error: %q", firstTexts(tt))
 	}
 	a.aePage.urlIn = "*.notion.so"
+	a.initAE().urlInSig.Set("*.notion.so")
 	frames(tt)
 	click(t, tt, "Add the website rule")
 	if g, _ := storedRules(t, a).Group("g-code"); len(g.URLs) != 3 || g.URLs[2] != "*.notion.so" || a.aePage.urlIn != "" {
 		t.Errorf("urls %q", g.URLs)
 	}
 	a.aePage.urlIn = "GitHub.com/"
+	a.initAE().urlInSig.Set("GitHub.com/")
 	frames(tt)
 	click(t, tt, "Add the website rule")
 	if !has(tt, "This rule is in the group already.") {
@@ -171,11 +174,14 @@ func TestAppEnhancementAutoKey(t *testing.T) {
 	a, _, tt := aeTester(t)
 	a.setRules(sampleRules())
 	a.aePage.sel = "g-chat"
+	a.initAE().selSig.Set("g-chat")
 	frames(tt)
 	if !has(tt, "Return ↩") {
 		t.Errorf("Return not shown: %q", firstTexts(tt))
 	}
 	a.aePage.keyCustom, a.aePage.keyText = true, "Shift+Fn"
+	a.initAE().keyCustomSig.Set(true)
+	a.initAE().keyTextSig.Set("Shift+Fn")
 	frames(tt)
 	click(t, tt, "Custom key after inserting")
 	tt.Key(0, ui.KeyEnter)
@@ -183,6 +189,7 @@ func TestAppEnhancementAutoKey(t *testing.T) {
 		t.Errorf("no error: %q", firstTexts(tt))
 	}
 	a.aePage.keyText = "command+return"
+	a.initAE().keyTextSig.Set("command+return")
 	frames(tt)
 	click(t, tt, "Custom key after inserting")
 	tt.Key(0, ui.KeyEnter)
@@ -221,6 +228,7 @@ func TestAppEnhancementPreview(t *testing.T) {
 	}
 	// Add Safari to the group shown, from the preview.
 	a.aePage.sel = "g-work"
+	a.initAE().selSig.Set("g-work")
 	frames(tt)
 	click(t, tt, "Add Safari to Work browser")
 	if g, _ := storedRules(t, a).Group("g-work"); !g.HasApp("com.apple.Safari") {
@@ -237,6 +245,7 @@ func TestAppEnhancementApps(t *testing.T) {
 	a, _, tt := aeTester(t)
 	a.setRules(sampleRules())
 	a.aePage.sel = "g-code"
+	a.initAE().selSig.Set("g-code")
 	frames(tt)
 	click(t, tt, "Add apps…")
 	for _, s := range []string{"Add apps to Code review", "Slack", "Notes", "Running"} {
@@ -272,6 +281,8 @@ func TestAppEnhancementBrowsers(t *testing.T) {
 		}
 	}
 	a.aePage.brID, a.aePage.brName = "org.example.browser", "Example"
+	a.initAE().brIDSig.Set("org.example.browser")
+	a.initAE().brNameSig.Set("Example")
 	frames(tt)
 	click(t, tt, "Add the browser")
 	if bs := a.lib.settings.Get().AppEnhancement.Browsers; len(bs) != 1 || bs[0].BundleID != "org.example.browser" {
@@ -334,15 +345,18 @@ func appEnhanceShots(a *app, fs *fakeSupervisor, tt *ui.Tester, save func(string
 	a.urlReads["com.apple.Safari"] = urlRead{err: "no web area"}
 	a.helperNotified(appActivated(chromeApp))
 	a.aePage.sel = "g-chat"
+	a.initAE().selSig.Set("g-chat")
 	a.navigate("/app-enhancement")
 	save("page-app-enhancement-group")
 	a.aePage.sel = "g-code"
+	a.initAE().selSig.Set("g-code")
 	save("page-app-enhancement-websites")
 	w, h := snapshotSize()
-	tt.SetSize(w, 1500)
+	tt.Resize(float32(w), 1500)
 	a.aePage.sel = "g-chat"
+	a.initAE().selSig.Set("g-chat")
 	save("page-app-enhancement-full")
-	tt.SetSize(w, h)
+	tt.Resize(float32(w), float32(h))
 	a.aePage.appsOpen = true
 	a.loadApps()
 	save("app-enhancement-apps")
@@ -362,7 +376,7 @@ func TestAppEnhancementHeader(t *testing.T) {
 	for _, size := range [][2]int{{windowWidth, windowHeight}, {windowMinWidth, windowMinHeight}} {
 		for _, lang := range []string{"en", "zh-Hans"} {
 			a, _, tt := newTestApp(t)
-			tt.SetSize(size[0], size[1])
+			tt.Resize(float32(size[0]), float32(size[1]))
 			if lang != "en" {
 				a.updateSettings(func(s *settings.Settings) { s.General.Language = lang })
 			}

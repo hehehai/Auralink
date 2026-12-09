@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/hehehai/Auralink/internal/i18n"
 	"github.com/hehehai/Auralink/internal/icons"
@@ -63,6 +64,7 @@ func (a *app) testHosts() []string {
 // testNetwork reaches each host through the proxy.
 func (a *app) testNetwork() {
 	a.netTesting = true
+	a.bump()
 	client := netx.NewHTTPClient(a.prefs.Network.Proxy, 10*time.Second)
 	hosts := a.testHosts()
 	a.async(func() {
@@ -110,58 +112,79 @@ func (a *app) loadProxyInfo() {
 }
 
 // networkSettings is Settings → Network.
-func (a *app) networkSettings(c *ui.Context) {
-	t := c.Theme()
+func (a *app) networkSettings() {
+
+	t := viewTheme()
 	if a.proxyInfo == "" {
 		a.loadProxyInfo()
 	}
-	caption(c, i18n.T("Auralink talks only to the speech and language services you set up. These settings apply to all of them."))
-	settingRowNote(c, "proxy", i18n.T("Proxy"), a.proxyInfo, func() {
-		opts := proxyOptions()
-		if ui.Select(c.Key("proxy-select"), &a.proxyMode, opts).Label(i18n.T("Proxy")).Width(px(t, 240)).Changed() {
-			mode := ""
-			switch slices.Index(opts, a.proxyMode) {
-			case 1:
-				mode = settings.ProxyDirect
-			case 2:
-				mode = strings.TrimSpace(a.proxy)
-				if mode == "" {
-					return // until a URL is typed
+	caption(i18n.T("Auralink talks only to the speech and language services you set up. These settings apply to all of them."))
+	opts := proxyOptions()
+	ui.Row().Key("proxy").Style(s.Wrap(true), s.GapX(px(t, sp4)), s.GapY(px(t, 6)), s.Align(s.Center), s.MinHeight(px(t, 32))).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Basis(px(t, 200)), s.MinWidth(px(t, 140)), s.Gap(px(t, 2))).Children(func() {
+			ui.Text(i18n.T("Proxy"))
+			ui.Show(
+				func() bool { a.rev.Get(); return a.proxyInfo != "" },
+				func() {
+					ui.Text(func() string { a.rev.Get(); return a.proxyInfo }).Style(s.FontSize(px(t, fsCaption)), s.TextColor(uiTok.Text2)).Selectable()
+				},
+			)
+		})
+		ui.Row().Style(s.Wrap(true), s.Gap(px(t, sp2)), s.Align(s.Center), s.Shrink(1), s.MinWidth(0)).Children(func() {
+			ui.Select(a.proxyMode, opts).Key("proxy-select").Label(i18n.T("Proxy")).Style(s.Width(px(t, 240))).OnChange(func() {
+				val := a.proxyMode.Peek()
+				mode := ""
+				switch slices.Index(opts, val) {
+				case 1:
+					mode = settings.ProxyDirect
+				case 2:
+					mode = strings.TrimSpace(a.proxy.Peek())
+					if mode == "" {
+						return // until a URL is typed
+					}
 				}
-			}
-			a.setShared(asettings.KeyProxy, mode) // family_settings.go
-		}
-	})
-	if slices.Index(proxyOptions(), a.proxyMode) == 2 {
-		settingRow(c, "proxy-url", i18n.T("Proxy URL"), i18n.T("http://, https:// or socks5://host:port"), func() {
-			in := ui.TextInput(c.Key("proxy-input"), &a.proxy).Placeholder("http://127.0.0.1:7890").Width(px(t, 280)).Label(i18n.T("Proxy URL"))
-			if in.Submitted() {
-				mode := strings.TrimSpace(a.proxy)
-				a.setShared(asettings.KeyProxy, mode)
-			}
+				a.setShared(asettings.KeyProxy, mode) // family_settings.go
+			})
 		})
-	}
-	a.sharedNote(c, asettings.KeyProxy)
+	})
+	ui.Show(
+		func() bool { return slices.Index(opts, a.proxyMode.Get()) == 2 },
+		func() {
+			settingRow("proxy-url", i18n.T("Proxy URL"), i18n.T("http://, https:// or socks5://host:port"), func() {
+				ui.TextInput(a.proxy).Placeholder("http://127.0.0.1:7890").
+					OnSubmit(func() {
+						mode := strings.TrimSpace(a.proxy.Peek())
+						a.setShared(asettings.KeyProxy, mode)
+					}).
+					Key("proxy-input").Style(s.Width(px(t, 280))).Label(i18n.T("Proxy URL"))
+			})
+		},
+	)
+	a.sharedNote(asettings.KeyProxy)
 
-	sectionTitle(c, i18n.T("Connection"))
-	settingRow(c, "net-test", i18n.T("Test the connection"), i18n.T("Reaches OpenAI, Volcengine (Doubao), Alibaba Cloud Model Studio, DeepSeek and the endpoints you set up, through the proxy above."), func() {
-		if a.netTesting {
-			ui.Spinner(c)
-		}
-		if ui.Button(c.Key("net-test"), i18n.T("Test")).Disabled(a.netTesting).Clicked() {
+	sectionTitle(i18n.T("Connection"))
+	settingRow("net-test", i18n.T("Test the connection"), i18n.T("Reaches OpenAI, Volcengine (Doubao), Alibaba Cloud Model Studio, DeepSeek and the endpoints you set up, through the proxy above."), func() {
+		ui.Show(
+			func() bool { a.rev.Get(); return a.netTesting },
+			func() { ui.Spinner() },
+		)
+		ui.Button(i18n.T("Test")).Key("net-test").Disabled(func() bool { a.rev.Get(); return a.netTesting }).OnClick(func() {
 			a.testNetwork()
+		})
+	})
+	ui.Dynamic(func() {
+		a.rev.Get()
+		for _, r := range a.netChecks {
+			ui.Row().Key("net-"+r.host).Style(s.Gap(px(t, 8)), s.Align(s.Center)).Children(func() {
+				mark, col := icons.CheckCircle, s.Palette.Success
+				detail := i18n.T("%d ms", r.latency.Milliseconds())
+				if !r.ok {
+					mark, col, detail = icons.CloseCircle, s.Palette.Danger, r.err
+				}
+				ui.Icon(mark.Linear).Style(s.Width(px(t, 14)), s.Height(px(t, 14)), s.TextColor(col), s.NoShrink(true))
+				ui.Text(strings.TrimPrefix(r.host, "https://")).Style(s.Width(px(t, 220)), s.SingleLine(true), s.Ellipsis("…"))
+				ui.Text(detail).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(px(t, fsCaption)), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
+			})
 		}
 	})
-	for _, r := range a.netChecks {
-		ui.Row(c.Key("net-" + r.host)).Gap(px(t, 8)).AlignItems(ui.Center).Children(func() {
-			mark, col := icons.CheckCircle, t.Success
-			detail := i18n.T("%d ms", r.latency.Milliseconds())
-			if !r.ok {
-				mark, col, detail = icons.CloseCircle, t.Danger, r.err
-			}
-			ui.Icon(c, mark.Linear).Size(px(t, 14), px(t, 14)).TextColor(col).Shrink(0)
-			ui.Text(c, strings.TrimPrefix(r.host, "https://")).Width(px(t, 220)).SingleLine().Ellipsis("…")
-			ui.Text(c, detail).TextColor(t.TextMuted).FontSize(px(t, fsCaption)).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-		})
-	}
 }

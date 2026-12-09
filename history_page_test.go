@@ -129,6 +129,7 @@ func seedWriteHistory(t *testing.T, a *app) {
 func snapshotHistoryDetail(a *app, save func(string)) {
 	a.navigate("/history")
 	a.hist.sel = histInserted
+	a.bump()
 	save("history-detail")
 	for _, tab := range []struct {
 		i    int
@@ -136,12 +137,15 @@ func snapshotHistoryDetail(a *app, save func(string)) {
 		sel  string
 	}{{1, "history-translate", histTransSel}, {2, "history-rewrite", histRewritten}} {
 		a.hist.tab, a.hist.sel = tab.i, ""
+		a.bump()
 		a.loadHistory()
 		save(tab.name)
 		a.hist.sel = tab.sel
+		a.bump()
 		save(tab.name + "-detail")
 	}
 	a.hist.tab, a.hist.sel = 0, ""
+	a.bump()
 	a.loadHistory()
 	snapshotHistoryRetry(a, save) // history_retry_test.go
 }
@@ -161,6 +165,7 @@ func TestHistoryTranslateAndRewrite(t *testing.T) {
 		t.Errorf("rows %q", firstTexts(tt))
 	}
 	a.hist.sel = histTransSel
+	a.bump()
 	frames(tt)
 	for _, s := range []string{"Selected text", "A goroutine is a lightweight thread managed by the Go runtime.", "Target language", "Simplified Chinese", "Shown in the answer card"} {
 		if !has(tt, s) {
@@ -171,6 +176,7 @@ func TestHistoryTranslateAndRewrite(t *testing.T) {
 		t.Error("a selection shows a recognised text")
 	}
 	a.hist.tab, a.hist.sel = 2, histRewritten
+	a.bump()
 	a.loadHistory()
 	frames(tt)
 	for _, s := range []string{"Instruction", "make it more formal and shorter", "Selected text", "Apologies: the release moves to Thursday while the tests finish."} {
@@ -409,7 +415,7 @@ func clickSegment(t *testing.T, tt *ui.Tester, label string, i, n int) {
 	if !ok {
 		t.Fatalf("no %q", label)
 	}
-	tt.ClickAt(r.X+r.W*(float32(i)+0.5)/float32(n), r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + r.W*(float32(i)+0.5)/float32(n), Y: r.Y + r.H/2})
 	frames(tt)
 }
 

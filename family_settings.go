@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/hehehai/Auralink/internal/actnow"
 	"github.com/hehehai/Auralink/internal/i18n"
@@ -160,38 +161,42 @@ func (a *app) sharedSource() string {
 // sharedNote goes under a shared setting's row (spec §9.3, §9.4): whether
 // it applies to every ActNow app, the link that changes that, and once
 // after the first start's merge, that the other apps use another value.
-func (a *app) sharedNote(c *ui.Context, key string) {
-	if !a.sharedShown(key) {
-		return
-	}
-	t := c.Theme()
-	follows := actnow.Follows(a.prefs, key)
-	if actnow.Differs(a.prefs, key) && !follows {
-		text := i18n.T("%s uses a different proxy.", a.sharedSource())
-		if key == asettings.KeyLanguage {
-			text = i18n.T("%s uses a different app language.", a.sharedSource())
+func (a *app) sharedNote(key string) {
+
+	t := viewTheme()
+	ui.Dynamic(func() {
+		a.rev.Get()
+		if !a.sharedShown(key) {
+			return
 		}
-		notice(c, "shared-differs-"+key, noticeInfo, text, "", func() {
-			if ui.Button(c.Key("shared-theirs-"+key), i18n.T("Use theirs")).Clicked() {
-				a.followShared(key)
+		follows := actnow.Follows(a.prefs, key)
+		if actnow.Differs(a.prefs, key) && !follows {
+			text := i18n.T("%s uses a different proxy.", a.sharedSource())
+			if key == asettings.KeyLanguage {
+				text = i18n.T("%s uses a different app language.", a.sharedSource())
 			}
-		}, func() { a.updateSettings(func(s *settings.Settings) { actnow.Answered(s, key) }) })
-		return
-	}
-	ui.Row(c.Key("shared-" + key)).Wrap().GapX(px(t, sp2)).GapY(px(t, 2)).AlignItems(ui.Center).Children(func() {
-		switch {
-		case a.famReadOnly:
-			caption(c, i18n.T("%s updated the shared format. Update Auralink to change these settings.", a.sharedSource()))
-		case follows:
-			caption(c, i18n.T("Shared across ActNow"))
-			if ui.Link(c.Key("shared-own-"+key), i18n.T("Use a different setting for this app"), "").FontSize(px(t, fsCaption)).Clicked() {
-				a.ownShared(key)
-			}
-		default:
-			caption(c, i18n.T("Only for Auralink"))
-			if ui.Link(c.Key("shared-follow-"+key), i18n.T("Use the same setting as the other ActNow apps"), "").FontSize(px(t, fsCaption)).Clicked() {
-				a.followShared(key)
-			}
+			notice("shared-differs-"+key, noticeInfo, text, "", func() {
+				ui.Button(i18n.T("Use theirs")).Key("shared-theirs-" + key).OnClick(func() {
+					a.followShared(key)
+				})
+			}, func() { a.updateSettings(func(s *settings.Settings) { actnow.Answered(s, key) }) })
+			return
 		}
+		ui.Row().Key("shared-"+key).Style(style.Wrap(true), style.GapX(px(t, sp2)), style.GapY(px(t, 2)), style.Align(style.Center)).Children(func() {
+			switch {
+			case a.famReadOnly:
+				caption(i18n.T("%s updated the shared format. Update Auralink to change these settings.", a.sharedSource()))
+			case follows:
+				caption(i18n.T("Shared across ActNow"))
+				ui.Link(i18n.T("Use a different setting for this app"), "").Key("shared-own-" + key).Style(style.FontSize(px(t, fsCaption))).OnClick(func() {
+					a.ownShared(key)
+				})
+			default:
+				caption(i18n.T("Only for Auralink"))
+				ui.Link(i18n.T("Use the same setting as the other ActNow apps"), "").Key("shared-follow-" + key).Style(style.FontSize(px(t, fsCaption))).OnClick(func() {
+					a.followShared(key)
+				})
+			}
+		})
 	})
 }

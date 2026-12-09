@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"github.com/egoist/mygo/ui"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -146,6 +147,7 @@ func TestProvidersPageLLMAndFeatures(t *testing.T) {
 	a.openProviders() // reads the masks again
 	a.navigate("/providers")
 	a.provTab = 1
+	a.bump()
 	if !has(tt, "DeepSeek") || !has(tt, "Qwen (Alibaba Cloud Model Studio)") || !has(tt, "sk-…0001") {
 		t.Fatalf("llm tab: %q", firstTexts(tt))
 	}
@@ -183,8 +185,10 @@ func TestProvidersKeychainFailure(t *testing.T) {
 	a.keys.(*memKeyring).fail = os.ErrPermission
 	a.navigate("/providers")
 	a.provTab = 1
+	a.bump()
 	click(t, tt, "DeepSeek")
 	a.provDlg.key = "sk-1"
+	a.bump()
 	click(t, tt, "Save")
 	if !a.provDlg.open || !has(tt, "Could not save the key in the Keychain.") || len(a.prefs.Providers.LLM) != 0 {
 		t.Errorf("%+v", a.provDlg)
@@ -202,7 +206,7 @@ func snapshotsProviders(t *testing.T, out string) {
 		dark bool
 	}{{"en", false}, {"en", true}, {"zh-Hans", false}, {"zh-Hans", true}} {
 		a, _, tt := newTestApp(t)
-		tt.SetSize(w, h)
+		tt.Resize(float32(w), float32(h))
 		if run.lang != "en" {
 			a.updateSettings(func(s *settings.Settings) { s.General.Language = run.lang })
 		}
@@ -242,10 +246,11 @@ func snapshotsProviders(t *testing.T, out string) {
 		a.provTests["asr.openai"] = providerTest{res: providers.TestResult{Err: &asr.Error{Kind: asr.KindQuota, Provider: "openai", Status: 429}, At: time.Now()}}
 		save("providers-asr")
 		a.provTab = 1
+		a.bump()
 		save("providers-llm")
-		tt.Scroll(float32(w)*0.6, float32(h)*0.6, 0, 330) // the cards' long names
+		tt.Scroll(ui.Point{X: float32(w) * 0.6, Y: float32(h) * 0.6}, 0, 330) // the cards' long names
 		save("providers-llm-cards")
-		tt.Scroll(float32(w)*0.6, float32(h)*0.6, 0, -330)
+		tt.Scroll(ui.Point{X: float32(w) * 0.6, Y: float32(h) * 0.6}, 0, -330)
 		a.provTab = 0
 		a.openProviderDialog(providers.ASR, "doubao")
 		save("providers-dialog-doubao")
@@ -265,6 +270,7 @@ func snapshotsProviders(t *testing.T, out string) {
 		save("providers-dialog-test-fail")
 		a.provDlg = providerDialog{}
 		a.provTab = 1
+		a.bump()
 		a.openProviderDialog(providers.LLM, "custom")
 		save("providers-dialog-custom")
 		// Plain http to a Tailscale peer: the "not encrypted" note, and a

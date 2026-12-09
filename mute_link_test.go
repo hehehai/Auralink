@@ -142,7 +142,7 @@ func TestRecordingMutesOutput(t *testing.T) {
 	if !r.muted() {
 		t.Fatal("not muted once on again")
 	}
-	r.settingsForm.muteOutput = false
+	r.settingsForm.muteOutput.Set(false)
 	r.updateSettings(func(s *settings.Settings) { off := false; s.Audio.MuteOutput = &off })
 	r.muteSettingChanged(false)
 	if r.muted() {

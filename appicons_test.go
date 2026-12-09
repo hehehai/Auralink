@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"github.com/egoist/mygo/ui"
 	"os"
 	"path/filepath"
 	"strings"
@@ -66,7 +67,7 @@ func manyApps(fs *fakeSupervisor, n int) {
 func TestAppIcons(t *testing.T) {
 	a, fs, tt := aeTester(t)
 	asked := snapshotIcons(fs, "")
-	tt.SetSize(windowWidth, windowHeight)
+	tt.Resize(windowWidth, windowHeight)
 	r := sampleRules()
 	r.Groups[0].Apps = append(r.Groups[0].Apps, appctx.App{BundleID: "com.example.removed", Name: "Removed"})
 	a.setRules(r)
@@ -98,7 +99,7 @@ func TestAppIcons(t *testing.T) {
 		t.Errorf("asked for %d icons of 200 rows: %v", before, *asked)
 	}
 	for range 10 {
-		tt.Scroll(400, 300, 0, 300)
+		tt.Scroll(ui.Point{X: 400, Y: 300}, 0, 300)
 		frames(tt)
 	}
 	n := count()

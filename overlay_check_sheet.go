@@ -11,6 +11,7 @@ import (
 	"image/png"
 	"os"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/hehehai/Auralink/internal/overlay/ink"
 	"github.com/hehehai/Auralink/internal/overlay/layout"
@@ -73,14 +74,14 @@ func ovCheckImage(path string) (image.Image, error) {
 }
 
 // ovCheckBackdrop is the backdrop: a page of text lines, light or dark.
-func ovCheckBackdrop(c *ui.Context, dark bool) {
-	desk, line := ui.RGB(246, 246, 248), ui.RGB(150, 156, 166)
+func ovCheckBackdrop(dark bool) {
+	desk, line := style.RGB(246, 246, 248), style.RGB(150, 156, 166)
 	if dark {
-		desk, line = ui.RGB(30, 31, 36), ui.RGB(120, 128, 140)
+		desk, line = style.RGB(30, 31, 36), style.RGB(120, 128, 140)
 	}
-	ui.Column(c).Fill().Background(desk).Padding(12, 16).Gap(9).Children(func() {
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(desk), style.Padding(12, 16), style.Gap(9)).Children(func() {
 		for j := range 14 {
-			ui.Box(c.Key(itoa(j))).Height(6).WidthPercent(45 + 40*float32((j*37)%10)/10).Radius(3).Background(line)
+			ui.Box().Key(itoa(j)).Style(style.Height(6), style.Width(style.Percent(45+40*float32((j*37)%10)/10)), style.Radius(3), style.Background(line))
 		}
 	})
 }
@@ -119,28 +120,28 @@ func ovCheckSheet(path string, columns [][]ovCheckShot) error {
 	const labelH, gap = 22, 14
 	w := len(cols)*cellW + (len(cols)+1)*gap
 	h := rows*(cellH+labelH+gap) + gap
-	guide := ui.RGBA(255, 59, 48, 0.85)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Fill().Background(ui.RGB(255, 255, 255)).Padding(gap).Gap(gap).AlignItems(ui.Start).Children(func() {
+	guide := style.RGBA(255, 59, 48, 0.85)
+	tt := ui.NewTester(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(255, 255, 255)), style.Padding(gap), style.Gap(gap), style.Align(style.Start)).Children(func() {
 			for i, col := range cols {
-				ui.Column(c.Key(i)).Width(float32(cellW)).Gap(gap).Children(func() {
+				ui.Column().Key(i).Style(style.Width(float32(cellW)), style.Gap(gap)).Children(func() {
 					for j, p := range col {
 						r, an := p.shot.region, p.shot.anchor
-						ui.Column(c.Key(j)).Children(func() {
-							ui.Text(c, p.shot.name).FontSize(12).Height(labelH).TextColor(ui.RGB(60, 60, 67))
-							ui.Box(c).Size(float32(r.Width), float32(r.Height)).Children(func() {
-								ui.Image(c, p.bmp).Absolute().Fill().Fit(ui.FillBox)
+						ui.Column().Key(j).Children(func() {
+							ui.Text(p.shot.name).Style(style.FontSize(12), style.Height(labelH), style.TextColor(style.RGB(60, 60, 67)))
+							ui.Box().Style(style.Width(float32(r.Width)), style.Height(float32(r.Height))).Children(func() {
+								ui.Image(p.bmp).Fit(ui.FillBox).Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill))
 								bottom := float32(an.Y + an.Height - layout.Pad - r.Y)
 								centre := float32(an.X + an.Width/2 - r.X)
-								ui.Box(c).Absolute().Left(0).Right(0).Top(bottom).Height(1).Background(guide)
-								ui.Box(c).Absolute().Top(0).Bottom(0).Left(centre).Width(1).Background(guide)
+								ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(bottom), style.Height(1), style.Background(guide))
+								ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Left(centre), style.Width(1), style.Background(guide))
 							})
 						})
 					}
 				})
 			}
 		})
-	}, w, h)
+	}, float32(w), float32(h))
 	tt.SetScale(2)
 	for range 3 {
 		tt.Frame()

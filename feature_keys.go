@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/hehehai/Auralink/internal/hotkey"
 	"github.com/hehehai/Auralink/internal/i18n"
@@ -161,62 +162,66 @@ func newHotkey(f settings.Features) settings.Hotkey {
 	return settings.Hotkey{Keys: keyPresets[0], Trigger: settings.TriggerDouble}
 }
 
-func (a *app) featureShortcuts(c *ui.Context, feature string) {
-	t := c.Theme()
+func (a *app) featureShortcuts(feature string) {
+
+	t := viewTheme()
 	p := uitext.FeaturePrefix(feature)
 	u := a.fui(feature)
-	a.featureSync(feature)
-	if sectionTitleAdd(c, p+"-key-add", i18n.T("Shortcuts"), i18n.T("Tap: press to start, press again to stop. Double tap: press twice quickly. Long press: record while you hold the keys. Escape cancels."), i18n.T("Add a shortcut")) {
+	sectionTitleAdd(p+"-key-add", i18n.T("Shortcuts"), i18n.T("Tap: press to start, press again to stop. Double tap: press twice quickly. Long press: record while you hold the keys. Escape cancels."), i18n.T("Add a shortcut"), func() {
 		h := newHotkey(a.prefs.Features)
 		a.setHotkeys(feature, true, func(hs []settings.Hotkey) []settings.Hotkey { return append(hs, h) })
-	}
-	if !a.hotkeys.Installed {
-		notice(c, p+"-no-tap", noticeWarn,
-			i18n.T("Without Accessibility only plain shortcuts work (⌃⌥⇧⌘ with a key); fn, a single modifier, double taps and long presses need it."),
-			"", func() {
-				if ui.Button(c.Key(p+"-open-perms"), i18n.T("Open Permissions")).Clicked() {
-					a.navigate("/settings/permissions")
-				}
-			}, nil)
-	}
-	problems := uitext.HotkeyProblems(a.prefs.Features, feature)
-	card(c.Key(p + "-keys")).Gap(px(t, sp2)).Children(func() {
-		hs := hotkey.HotkeysOf(a.prefs.Features, feature)
-		if len(hs) == 0 {
-			if feature == hotkey.Transcribe {
-				caption(c, i18n.T("No shortcut: start from the menu bar, or add one."))
-			} else {
-				caption(c, i18n.T("No shortcut: add one to use this feature."))
-			}
+	})
+	ui.Dynamic(func() {
+		a.rev.Get()
+		a.featureSync(feature)
+		if !a.hotkeys.Installed {
+			notice(p+"-no-tap", noticeWarn,
+				i18n.T("Without Accessibility only plain shortcuts work (⌃⌥⇧⌘ with a key); fn, a single modifier, double taps and long presses need it."),
+				"", func() {
+					ui.Button(i18n.T("Open Permissions")).Key(p + "-open-perms").OnClick(func() {
+						a.navigate("/settings/permissions")
+					})
+				}, nil)
 		}
-		for i := range hs {
-			if i >= len(u.rows) {
-				break
+		problems := uitext.HotkeyProblems(a.prefs.Features, feature)
+		card().Key(p + "-keys").Style(style.Gap(px(t, sp2))).Children(func() {
+			hs := hotkey.HotkeysOf(a.prefs.Features, feature)
+			if len(hs) == 0 {
+				if feature == hotkey.Transcribe {
+					caption(i18n.T("No shortcut: start from the menu bar, or add one."))
+				} else {
+					caption(i18n.T("No shortcut: add one to use this feature."))
+				}
 			}
-			if i > 0 {
-				ui.Box(c).Height(1).Background(tok(t).Line).Shrink(0)
+			for i := range hs {
+				if i >= len(u.rows) {
+					break
+				}
+				if i > 0 {
+					ui.Box().Style(style.Height(1), style.Background(uiTok.Line), style.NoShrink(true))
+				}
+				a.keyRowView(feature, i, hs[i], append(problems[i], a.familyHits(hs[i].Keys)...)) // family_shortcuts.go
 			}
-			a.keyRowView(c, feature, i, hs[i], append(problems[i], a.familyHits(hs[i].Keys)...)) // family_shortcuts.go
+		})
+		switch feature {
+		case hotkey.Transcribe:
+			a.trPasteRow()
+		case hotkey.Rewrite:
+			caption(i18n.T("While the answer card shows an answer, the shortcut records a follow-up that changes it (\"shorter\", \"in English\")."))
 		}
 	})
-	switch feature {
-	case hotkey.Transcribe:
-		a.trPasteRow(c)
-	case hotkey.Rewrite:
-		caption(c, i18n.T("While the answer card shows an answer, the shortcut records a follow-up that changes it (\"shorter\", \"in English\")."))
-	}
 }
 
 // keyRowView is the i-th shortcut: its keys, its trigger, a mark when it
 // needs Accessibility, Remove; the typed keys when custom; its problems.
-func (a *app) keyRowView(c *ui.Context, feature string, i int, h settings.Hotkey, problems []string) {
-	t := c.Theme()
-	k := tok(t)
+func (a *app) keyRowView(feature string, i int, h settings.Hotkey, problems []string) {
+
+	t := viewTheme()
 	r := &a.fui(feature).rows[i]
 	n := i + 1
-	ui.Column(c.Key(fmt.Sprintf("%s-key-%d", uitext.FeaturePrefix(feature), i))).Gap(px(t, 6)).Children(func() {
-		ui.Row(c).Gap(px(t, sp2)).AlignItems(ui.Center).Children(func() {
-			ui.Row(c).Wrap().Gap(px(t, sp2)).AlignItems(ui.Center).Grow(1).MinWidth(0).Children(func() {
+	ui.Column().Key(fmt.Sprintf("%s-key-%d", uitext.FeaturePrefix(feature), i)).Style(style.Gap(px(t, 6))).Children(func() {
+		ui.Row().Style(style.Gap(px(t, sp2)), style.Align(style.Center)).Children(func() {
+			ui.Row().Style(style.Wrap(true), style.Gap(px(t, sp2)), style.Align(style.Center), style.Grow(1), style.MinWidth(0)).Children(func() {
 				opts, byLabel := keyOptions(h.Keys, false)
 				if !slices.Contains(opts, r.sel) {
 					r.sel = chordLabel(h.Keys)
@@ -224,45 +229,50 @@ func (a *app) keyRowView(c *ui.Context, feature string, i int, h settings.Hotkey
 				if r.custom {
 					r.sel = i18n.T("Custom…")
 				}
-				sel := ui.Select(c.Key("sel"), &r.sel, opts).Label(i18n.T("Keys of shortcut %d", n)).Width(px(t, 180)).Shrink(1).MinWidth(px(t, 120))
-				if sel.Changed() {
+				selSig := ui.NewSignal(r.sel)
+				ui.Select(selSig, opts).Key("sel").Label(i18n.T("Keys of shortcut %d", n)).Style(style.Width(px(t, 180)), style.Shrink(1), style.MinWidth(px(t, 120))).OnChange(func() {
+					v := selSig.Peek()
+					r.sel = v
 					a.chooseKeys(feature, i, r, byLabel)
-				}
+				})
 				tips := []string{
 					i18n.T("Press to start, press again to stop."),
 					i18n.T("Press twice quickly to start; once more to stop."),
 					i18n.T("Record while you hold the keys; release to stop."),
 				}
-				seg := segmentedSome(c.Key("trig"), &r.trig, []string{i18n.T("Tap"), i18n.T("Double tap"), i18n.T("Long press")}, nil, tips).
-					Label(i18n.T("Trigger of shortcut %d", n))
-				if seg.Changed() {
-					trig := triggers[r.trig]
-					a.setHotkeys(feature, false, func(hs []settings.Hotkey) []settings.Hotkey {
-						if i < len(hs) {
-							hs[i].Trigger = trig
-						}
-						return hs
+				trigSig := ui.NewSignal(r.trig)
+				segmentedSome(trigSig, []string{i18n.T("Tap"), i18n.T("Double tap"), i18n.T("Long press")}, nil, tips).
+					Key("trig").
+					Label(i18n.T("Trigger of shortcut %d", n)).
+					OnChange(func() {
+						r.trig = trigSig.Peek()
+						trig := triggers[r.trig]
+						a.setHotkeys(feature, false, func(hs []settings.Hotkey) []settings.Hotkey {
+							if i < len(hs) {
+								hs[i].Trigger = trig
+							}
+							return hs
+						})
 					})
-				}
 			})
 			if hotkey.NeedsTap(h) {
-				col := k.Text3
+				col := uiTok.Text3
 				if !a.hotkeys.Installed {
-					col = k.Warning
+					col = uiTok.Warning
 				}
-				iconMark(c, icons.Accessibility, col, i18n.T("Works only while Auralink may use Accessibility."))
+				iconMark(icons.Accessibility, col, i18n.T("Works only while Auralink may use Accessibility."))
 			}
-			if iconButton(c.Key("remove"), icons.TrashBinMinimalistic, i18n.T("Remove shortcut %d", n)).Clicked() {
+			iconButton(icons.TrashBinMinimalistic, i18n.T("Remove shortcut %d", n)).Key("rm").OnClick(func() {
 				a.setHotkeys(feature, true, func(hs []settings.Hotkey) []settings.Hotkey {
 					if i < len(hs) {
 						hs = slices.Delete(hs, i, i+1)
 					}
 					return hs
 				})
-			}
+			})
 		})
 		if r.custom {
-			a.customKeys(c, r, i18n.T("Custom keys of shortcut %d", n), func(keys string) {
+			a.customKeys(r, i18n.T("Custom keys of shortcut %d", n), func(keys string) {
 				a.setHotkeys(feature, false, func(hs []settings.Hotkey) []settings.Hotkey {
 					if i < len(hs) {
 						hs[i].Keys = keys
@@ -271,7 +281,7 @@ func (a *app) keyRowView(c *ui.Context, feature string, i int, h settings.Hotkey
 				})
 			})
 		}
-		problemLines(c, problems)
+		problemLines(problems)
 	})
 }
 
@@ -282,6 +292,7 @@ func (a *app) chooseKeys(feature string, i int, r *keyRow, byLabel map[string]st
 		if hs := hotkey.HotkeysOf(a.prefs.Features, feature); i < len(hs) {
 			r.text = hs[i].Keys
 		}
+		a.bump()
 		return
 	}
 	keys, ok := byLabel[r.sel]
@@ -301,54 +312,83 @@ func (a *app) chooseKeys(feature string, i int, r *keyRow, byLabel map[string]st
 // spelling) on Return or when the field loses the focus, if they parse;
 // until then it says why not. Not on every key: on the way to
 // "Control+Option+K" the field says "Control", a shortcut of its own.
-func (a *app) customKeys(c *ui.Context, r *keyRow, label string, save func(keys string)) {
-	t := c.Theme()
-	in := ui.TextInput(c.Key("custom"), &r.text).Placeholder("Control+Option+Space").Label(label).Font("monospace").MaxWidth(px(t, 360))
-	if in.Changed() {
-		r.edited = true
-	}
-	ch, err := hotkey.Parse(r.text)
-	if r.edited && err == nil && (in.Submitted() || !in.Focused()) {
+func (a *app) customKeys(r *keyRow, label string, save func(keys string)) {
+
+	t := viewTheme()
+	textSig := ui.NewSignal(r.text)
+	editedSig := ui.NewSignal(r.edited)
+	commit := func() {
+		if !r.edited {
+			return
+		}
+		ch, err := hotkey.Parse(r.text)
+		if err != nil {
+			return
+		}
 		r.edited = false
 		r.text = ch.String()
+		editedSig.Set(false)
+		textSig.Set(r.text)
 		save(r.text)
 	}
-	switch {
-	case err != nil:
-		warnLine(c, uitext.ParseErrorText(err))
-	case r.edited:
-		caption(c, i18n.T("Press Return to use %s.", uitext.HotkeyText(r.text)))
-		problemLines(c, a.familyHits(r.text)) // family_shortcuts.go: another ActNow app's keys
-	default:
-		caption(c, i18n.T("Modifiers first, then one key: Fn, RightCommand, Control+Option+Space, Fn+F5."))
-	}
+	ui.TextInput(textSig).
+		Placeholder("Control+Option+Space").
+		OnChange(func() {
+			r.text = textSig.Peek()
+			r.edited = true
+			editedSig.Set(true)
+		}).
+		OnSubmit(commit).
+		Key("custom").
+		Label(label).
+		Style(style.Font("monospace"), style.MaxWidth(px(t, 360))).
+		OnFocus(func(focused bool) {
+			if !focused {
+				commit()
+			}
+		})
+	ui.Dynamic(func() {
+		cur := textSig.Get()
+		edited := editedSig.Get()
+		_, err := hotkey.Parse(cur)
+		switch {
+		case err != nil:
+			warnLine(uitext.ParseErrorText(err))
+		case edited:
+			caption(i18n.T("Press Return to use %s.", uitext.HotkeyText(cur)))
+			problemLines(a.familyHits(cur)) // family_shortcuts.go: another ActNow app's keys
+		default:
+			caption(i18n.T("Modifiers first, then one key: Fn, RightCommand, Control+Option+Space, Fn+F5."))
+		}
+	})
 }
 
 // problemLines are a binding's problems, in the warning colour.
-func problemLines(c *ui.Context, problems []string) {
+func problemLines(problems []string) {
 	for _, p := range problems {
-		warnLine(c, p)
+		warnLine(p)
 	}
 }
 
 // warnLine is a caption in the warning colour, with its icon.
-func warnLine(c *ui.Context, text string) {
+func warnLine(text string) {
+	c := ui.Current()
 	t := c.Theme()
-	k := tok(t)
-	ui.Row(c).Gap(px(t, 4)).AlignItems(ui.Start).Children(func() {
-		ui.Icon(c, icons.DangerTriangle.Linear).Size(px(t, 14), px(t, 14)).TextColor(k.Warning).Shrink(0).Margin(px(t, 1), 0, 0, 0)
-		ui.Text(c, text).FontSize(px(t, fsCaption)).TextColor(k.Warning).Grow(1).MinWidth(0)
+	ui.Row().Style(style.Gap(px(t, 4)), style.Align(style.Start)).Children(func() {
+		ui.Icon(icons.DangerTriangle.Linear).Style(style.Width(px(t, 14)), style.Height(px(t, 14)), style.TextColor(uiTok.Warning), style.NoShrink(true), style.Margin(px(t, 1), 0, 0, 0))
+		ui.Text(text).Style(style.FontSize(px(t, fsCaption)), style.TextColor(uiTok.Warning), style.Grow(1), style.MinWidth(0))
 	})
 }
 
 // trPasteRow is "Paste the last result": its keys only (always a tap).
-func (a *app) trPasteRow(c *ui.Context) {
+func (a *app) trPasteRow() {
+	c := ui.Current()
 	t := c.Theme()
 	r := &a.fui(hotkey.Transcribe).paste
 	cur := a.prefs.Features.PasteLast.Keys
 	problems := append(uitext.HotkeyProblems(a.prefs.Features, hotkey.PasteLast)[0], a.familyHits(cur)...)
-	ui.Column(c.Key("tr-paste")).Gap(px(t, 6)).Children(func() {
-		settingRow(c, "tr-paste-row", i18n.T("Paste the last result"), i18n.T("Pastes the latest result again where you type, whichever feature made it."), func() {
+	ui.Column().Key("tr-paste").Style(style.Gap(px(t, 6))).Children(func() {
+		settingRow("tr-paste-row", i18n.T("Paste the last result"), i18n.T("Pastes the latest result again where you type, whichever feature made it."), func() {
 			opts, byLabel := keyOptions(cur, true)
 			if !slices.Contains(opts, r.sel) {
 				r.sel = chordLabel(cur)
@@ -356,9 +396,13 @@ func (a *app) trPasteRow(c *ui.Context) {
 			if r.custom {
 				r.sel = i18n.T("Custom…")
 			}
-			if ui.Select(c.Key("tr-paste-sel"), &r.sel, opts).Label(i18n.T("Keys to paste the last result")).Width(px(t, 180)).Changed() {
+			selSig := ui.NewSignal(r.sel)
+			ui.Select(selSig, opts).Key("tr-paste-sel").Label(i18n.T("Keys to paste the last result")).Style(style.Width(px(t, 180))).OnChange(func() {
+				v := selSig.Peek()
+				r.sel = v
 				if r.sel == i18n.T("Custom…") {
 					r.custom, r.text = true, cur
+					a.bump()
 					return
 				}
 				keys, ok := byLabel[r.sel]
@@ -367,12 +411,12 @@ func (a *app) trPasteRow(c *ui.Context) {
 				}
 				r.custom, r.text = false, keys
 				a.setPasteLast(keys)
-			}
+			})
 		})
 		if r.custom {
-			a.customKeys(c, r, i18n.T("Custom keys to paste the last result"), a.setPasteLast)
+			a.customKeys(r, i18n.T("Custom keys to paste the last result"), a.setPasteLast)
 		}
-		problemLines(c, problems)
+		problemLines(problems)
 	})
 }
 

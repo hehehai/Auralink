@@ -232,6 +232,7 @@ func (a *app) sessionChanged(s session.Snapshot) {
 	for _, fn := range a.afterSession { // events.go: the menu bar, the overlay
 		fn(was, s)
 	}
+	a.bump()
 }
 
 // sessionEnded opens the answer card or shows a notice, and refreshes the

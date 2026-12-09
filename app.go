@@ -2,6 +2,7 @@ package main
 
 import (
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 )
 
 // app is Auralink's UI state: the view state of every page, and handles
@@ -34,9 +35,11 @@ import (
 //
 // Add fields to your area's struct, not here.
 type app struct {
-	win    *mygo.Window // nil in tests
-	toasts []string     // shown by the next build of the view
-	lib    *library
+	win      *mygo.Window // nil in tests
+	toasts   []string     // drained by the view's effect
+	toastSig *ui.Signal[int]
+	rev      *ui.Signal[int] // bumped on state mutations from post / async / handlers
+	lib      *library
 	// postQueue replaces the window's queue in tests that run real
 	// goroutines (the helper's supervisor): they pump it on the test's
 	// goroutine. nil: post runs fn at once (other tests).
@@ -66,7 +69,12 @@ type app struct {
 }
 
 func newApp(lib *library, h *helperHost) *app {
-	a := &app{lib: lib, shellState: newShellState()}
+	a := &app{
+		lib:        lib,
+		rev:        ui.NewSignal(0),
+		toastSig:   ui.NewSignal(0),
+		shellState: newShellState(),
+	}
 	a.connectEvents() // events.go: who hears of sessions and the history
 	a.helperLink.host = h
 	a.openShell(lib)
@@ -78,17 +86,45 @@ func newApp(lib *library, h *helperHost) *app {
 	return a
 }
 
-// post runs fn on the main thread and redraws; directly in tests.
+// bump notifies reactive bindings that depend on app state.
+func (a *app) bump() {
+	if a.rev != nil {
+		a.rev.Set(a.rev.Peek() + 1)
+	}
+}
+
+// post runs fn on the main thread and notifies reactive bindings; directly in tests.
 func (a *app) post(fn func()) {
+	run := func() {
+		fn()
+		a.bump()
+	}
 	if a.win == nil {
 		if a.postQueue != nil {
-			a.postQueue(fn)
+			a.postQueue(run)
 			return
 		}
-		fn()
+		run()
 		return
 	}
-	a.win.Update(fn)
+	a.win.Update(run)
+}
+
+// postBG is post for callbacks that always fire on a background goroutine
+// even in synchronous tests (bus/outmute/timers): when a Tester is mounted
+// without a postQueue, route through its Context.Post so reactive writes
+// stay on the UI thread.
+func (a *app) postBG(fn func()) {
+	if a.win == nil && a.postQueue == nil {
+		if mc := a.mainCtx.Load(); mc != nil {
+			mc.Post(func() {
+				fn()
+				a.bump()
+			})
+			return
+		}
+	}
+	a.post(fn)
 }
 
 // async runs fn on a goroutine; in tests (no window) at once, so that
@@ -104,6 +140,9 @@ func (a *app) async(fn func()) {
 // toast shows msg (already translated) as a toast.
 func (a *app) toast(msg string) {
 	a.toasts = append(a.toasts, msg)
+	if a.toastSig != nil {
+		a.toastSig.Set(a.toastSig.Peek() + 1)
+	}
 }
 
 // quit releases what the app holds; it runs in App.OnQuit, before the

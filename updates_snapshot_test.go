@@ -91,7 +91,7 @@ func snapshotsUpdates(t *testing.T, out string) {
 
 		a, _, save, tt := setup()
 		a.updateSettings(func(s *settings.Settings) { s.Updates.LastCheck = time.Now().Add(-2 * time.Hour) })
-		tt.SetSize(windowWidth, 900)
+		tt.Resize(windowWidth, 900)
 		a.navigate("/settings/about")
 		see(t, tt, i18n.T("Check automatically"))
 		save("updates-settings")

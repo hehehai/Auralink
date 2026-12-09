@@ -29,7 +29,7 @@ func TestOverlayStyleSettings(t *testing.T) {
 		t.Fatalf("top: %+v", o)
 	}
 	// A slider's change goes to the overlay and the settings.
-	a.settingsForm.ovStyle.opacity = 0.73
+	a.settingsForm.ovStyle.opacity.Set(0.73)
 	a.overlayEdited()
 	if o := a.settings.Get().Overlay; o.Opacity != 0.73 || o.Position != "top" {
 		t.Fatalf("opacity: %+v", o)
@@ -44,14 +44,14 @@ func TestOverlayStyleSettings(t *testing.T) {
 	if _, ok := tt.Find("Show the recording time"); !ok {
 		t.Error("no time switch")
 	}
-	a.settingsForm.ovStyle.showTime = true
+	a.settingsForm.ovStyle.showTime.Set(true)
 	a.overlayEdited()
 	if o := a.settings.Get().Overlay; !o.ShowTime || !has(tt, "0:07") {
 		t.Errorf("show time: %+v", o)
 	}
 	// A change saved elsewhere reaches the form.
 	a.updateSettings(func(s *settings.Settings) { s.Overlay.Radius = 8 })
-	if a.settingsForm.ovStyle.radius != 8 {
+	if a.settingsForm.ovStyle.radius.Peek() != 8 {
 		t.Errorf("form radius %v", a.settingsForm.ovStyle.radius)
 	}
 }
@@ -78,7 +78,7 @@ func TestShortcutsSettings(t *testing.T) {
 	// With the conflict notice the list is taller than the dialog: scroll first.
 	scrollToText(tt, "Paste the last result ⌃⌘V")
 	click(t, tt, "Paste the last result ⌃⌘V")
-	if a.settingsOpen || a.shownPath() != "/transcribe" {
+	if a.settingsOpen.Peek() || a.shownPath() != "/transcribe" {
 		t.Fatalf("row click: %v %s", a.settingsOpen, a.shownPath())
 	}
 	a.navigate("/settings/shortcuts")

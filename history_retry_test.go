@@ -109,10 +109,12 @@ func TestHistoryRetryRow(t *testing.T) {
 	}
 	// While it runs, the row says what it does.
 	a.hist.retry = entryRetry{id: histRetry, stage: session.Composing}
+	a.bump()
 	if !has(tt, "Cleaning up…") {
 		t.Errorf("no progress on the row: %q", firstTexts(tt))
 	}
 	a.hist.retry = entryRetry{}
+	a.bump()
 	click(t, tt, "Retry")
 	if tr.count() != 1 {
 		t.Fatalf("%d transcriptions", tr.count())
@@ -144,6 +146,7 @@ func TestHistoryRetryDetail(t *testing.T) {
 	a.navigate("/history")
 	row := countText(tt, "Retry")
 	a.hist.sel = histRetry
+	a.bump()
 	frames(tt)
 	if !hasPrefix(tt, "Recording kept because recognition failed; deleted after") {
 		t.Errorf("no retention line: %q", tt.Texts())
@@ -162,6 +165,7 @@ func TestHistoryRetryDetail(t *testing.T) {
 
 	// A done entry: Transcribe again; its file is not there, which it says.
 	a.hist.sel = histInserted
+	a.bump()
 	frames(tt)
 	rightClick(t, tt, "Let's move the design review to Thursday afternoon.")
 	if got := tt.Menu(); !slices.Contains(got, "Transcribe again") {
@@ -177,6 +181,7 @@ func TestHistoryRetryDetail(t *testing.T) {
 	}
 
 	a.hist.sel = histFailed
+	a.bump()
 	frames(tt)
 	if hasExact(tt, "Retry") || hasExact(tt, "Transcribe again") {
 		t.Errorf("a failed entry without a recording offers a retry: %q", firstTexts(tt))
@@ -235,8 +240,10 @@ func snapshotHistoryRetry(a *app, save func(string)) {
 	a.loadHistory()
 	save("history-retry")
 	a.hist.sel = histRetry
+	a.bump()
 	save("history-retry-detail")
 	a.hist.sel = ""
+	a.bump()
 	_ = hs.Delete(context.Background(), histRetry)
 	a.historyChanged()
 	a.loadHistory()

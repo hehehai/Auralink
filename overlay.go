@@ -115,10 +115,14 @@ type overlayState struct {
 		// The answer card's (overlay_card.go): how far its text scrolls,
 		// and whose text that is; the bubble whose Copy shows its mark,
 		// bubbleSeq numbering the copies for their timers.
-		cardScroll    ui.ScrollState
+		cardScroll    *ui.ScrollState
 		cardScrollKey string
 		bubbleCopied  string
 		bubbleSeq     int
+		// rev drives overlayView rebuilds on state changes (replaces Invalidate);
+		// tick drives waveform/loader/clock motion frames.
+		rev  *ui.Signal[int]
+		tick *ui.Signal[int]
 		// lang is the card's language menu (overlay_lang.go).
 		lang langMenuState
 	}
@@ -128,6 +132,25 @@ type overlayState struct {
 	// measureHook measures the face's texts (width, height) in tests,
 	// which build no view (nil: the view measures them, overlayMeasure).
 	measureHook func(ovSized) (float32, float32)
+}
+
+// ensureOverlaySigs initializes the overlay's reactive signals lazily.
+func (a *app) ensureOverlaySigs() {
+	if a.ov.rev == nil {
+		a.ov.rev = ui.NewSignal(0)
+	}
+	if a.ov.tick == nil {
+		a.ov.tick = ui.NewSignal(0)
+	}
+	if a.ov.cardScroll == nil {
+		a.ov.cardScroll = ui.NewScrollState()
+	}
+}
+
+// bumpOverlay notifies the overlay window's view to reflect updated state.
+func (a *app) bumpOverlay() {
+	a.ensureOverlaySigs()
+	a.ov.rev.Set(a.ov.rev.Peek() + 1)
 }
 
 // overlayNative says whether the overlay has a real window: in the app,
@@ -222,6 +245,7 @@ func (a *app) overlaySync() {
 	}
 	if !a.overlayNative() {
 		a.ov.passThrough = pass
+		a.bumpOverlay()
 		return // tests: the state is enough
 	}
 	if a.ov.win == nil {
@@ -241,7 +265,7 @@ func (a *app) overlaySync() {
 		a.ov.win.SetContentBounds(frame)
 	}
 	a.syncOverlayMaterial()
-	a.ov.win.Invalidate()
+	a.bumpOverlay()
 	if !was {
 		showFloating(a.ov.win, frame.X, frame.Y)
 	}
@@ -359,7 +383,7 @@ func (a *app) overlayRestyle() {
 		a.ov.win.SetContentBounds(frame)
 	}
 	a.syncOverlayMaterial()
-	a.ov.win.Invalidate()
+	a.bumpOverlay()
 }
 
 // closeOverlay destroys the window (quit).

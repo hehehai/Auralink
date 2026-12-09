@@ -72,7 +72,7 @@ func TestSoundsRow(t *testing.T) {
 	try, _ := r.tt.Find("Try the start sound")
 	_, y := r.center(t, "Play sounds")
 	sw := try.X + try.W/2 - 4
-	r.tt.ClickAt(sw, y)
+	r.tt.ClickAt(ui.Point{X: sw, Y: y})
 	frames(r.tt)
 	if r.prefs.Audio.Sounds || has(r.tt, "When recording starts") || has(r.tt, "Try the start sound") {
 		rc, _ := r.tt.Find("Play sounds")
@@ -81,7 +81,7 @@ func TestSoundsRow(t *testing.T) {
 	// The page got shorter: the scroll moved, so find the switch again.
 	scrollToText(r.tt, "Play sounds")
 	_, y = r.center(t, "Play sounds")
-	r.tt.ClickAt(sw, y)
+	r.tt.ClickAt(ui.Point{X: sw, Y: y})
 	frames(r.tt)
 	if !r.prefs.Audio.Sounds || !has(r.tt, "Tally") {
 		t.Fatal("the cues did not come back")

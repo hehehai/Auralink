@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/hehehai/Auralink/internal/overlay/layout"
 	"github.com/hehehai/Auralink/internal/uitext"
@@ -60,7 +61,7 @@ type ovSized struct {
 }
 
 func (k ovSized) span() ui.Span {
-	return ui.Span{Text: k.text, Size: k.size, Weight: k.weight}
+	return ui.Span{Text: k.text, Style: s.Of(s.FontSize(k.size), s.FontWeight(s.Weight(k.weight)))}
 }
 
 // ovMeasured is a text's size, measured.
@@ -142,15 +143,15 @@ func (a *app) overlayTexts() []ovSized {
 // widths and fits the face to them (the build pass resizes nothing).
 // A window that shows again stays transparent until then: the fitting
 // is posted before the reveal.
-func (a *app) overlayMeasure(c *ui.Context) {
+func (a *app) overlayMeasure() {
 	var keys []ovSized
 	var sizes []ovMeasured
 	for _, k := range a.overlayTexts() {
 		if _, ok := a.ov.textW[k]; ok || slices.Contains(keys, k) {
 			continue
 		}
-		w, h := c.MeasureText(k.wrap, k.span())
-		keys, sizes = append(keys, k), append(sizes, ovMeasured{w, h})
+		lay := ui.ShapeRichText([]ui.Span{k.span()}, s.Attr{}, k.wrap)
+		keys, sizes = append(keys, k), append(sizes, ovMeasured{lay.Width, lay.Height})
 	}
 	if len(keys) == 0 {
 		return

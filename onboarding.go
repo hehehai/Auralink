@@ -79,11 +79,12 @@ func obStepTitles() []string {
 
 // openOnboarding opens the guide at its first step.
 func (a *app) openOnboarding() {
-	a.settingsOpen = false
+	a.settingsOpen.Set(false)
 	a.ob.open, a.ob.step = true, obWelcome
 	a.ob.tries, a.ob.passed = map[int]string{}, map[int]bool{}
 	a.ob.block, a.ob.hint = nil, ""
 	a.recheckPermissions()
+	a.bump()
 }
 
 // maybeOnboard opens the guide on the first start (openWindow).
@@ -147,6 +148,7 @@ func (a *app) tryIgnored(kind store.Kind) {
 		return
 	}
 	a.ob.hint = i18n.T("That was the %s shortcut: this step tries %s (%s).", uitext.KindTitle(kind), uitext.KindTitle(want), keys)
+	a.bump()
 }
 
 // obSessionChanged passes a step whose own try ended with a result.
@@ -168,6 +170,7 @@ func (a *app) closeOnboarding() {
 		a.cancelSession()
 	}
 	a.ob.open = false
+	a.bump()
 	if !a.prefs.Setup.Done {
 		a.updateSettings(func(s *settings.Settings) { s.Setup.Done = true })
 	}
@@ -183,13 +186,14 @@ func (a *app) obGo(step int) {
 	if a.ob.step == obPermissions {
 		a.recheckPermissions()
 	}
+	a.bump()
 }
 
 // onboardingRow is Settings → General's way back to the guide.
-func (a *app) onboardingRow(c *ui.Context) {
-	settingRow(c, "setup-guide", i18n.T("Setup guide"), i18n.T("Permissions, services and keys, and a try of each feature, as on the first day."), func() {
-		if ui.Button(c.Key("setup-guide-open"), i18n.T("Open the setup guide")).Clicked() {
+func (a *app) onboardingRow() {
+	settingRow("setup-guide", i18n.T("Setup guide"), i18n.T("Permissions, services and keys, and a try of each feature, as on the first day."), func() {
+		ui.Button(i18n.T("Open the setup guide")).Key("setup-guide-open").OnClick(func() {
 			a.openOnboarding()
-		}
+		})
 	})
 }

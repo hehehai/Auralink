@@ -23,7 +23,7 @@ import (
 func homeTester(t *testing.T) (*app, *ui.Tester) {
 	t.Helper()
 	a, _, tt := newTestApp(t)
-	tt.SetSize(windowWidth, 1600)
+	tt.Resize(windowWidth, 1600)
 	a.navigate("/home")
 	frames(tt)
 	return a, tt
@@ -45,6 +45,7 @@ func hasSuffix(tt *ui.Tester, s string) bool {
 func allowAll(a *app) {
 	a.perms.mic, a.perms.access, a.perms.checked = permission.Granted, true, true
 	a.hotkeys.Installed = true
+	a.bump()
 }
 
 func TestHomeReadiness(t *testing.T) {
@@ -72,6 +73,7 @@ func TestHomeReadiness(t *testing.T) {
 	// A speech service only: the language model is missing.
 	a.updateSettings(func(s *settings.Settings) { s.Providers.ASR = []settings.Provider{{ID: "doubao", Enabled: true}} })
 	a.keyMasks["asr.doubao"] = "tok…abcd"
+	a.bump()
 	if !has(tt, "No language model is ready: Translate and Rewrite need one, and Transcribe types the text as recognised.") || !has(tt, "Doubao (Volcengine)") {
 		t.Errorf("no language model: %q", tt.Texts())
 	}
@@ -116,10 +118,12 @@ func TestHomeReadinessLive(t *testing.T) {
 	}
 	// Accessibility taken away.
 	a.perms.access = false
+	a.bump()
 	if !has(tt, "1 step to go") || !has(tt, "Without Accessibility results are copied for you to paste, and fn shortcuts do not work.") {
 		t.Errorf("access revoked: %q", tt.Texts())
 	}
 	a.perms.access = true
+	a.bump()
 	if hasSuffix(tt, " to go") {
 		t.Errorf("access back, still a list: %q", tt.Texts())
 	}
@@ -425,7 +429,7 @@ func homeShots(a *app, tt *ui.Tester, save func(string)) {
 	save("page-home-ready")
 	w, h := snapshotSize()
 	for range 5 {
-		tt.Scroll(float32(w)-100, float32(h)/2, 0, 2000)
+		tt.Scroll(ui.Point{X: float32(w) - 100, Y: float32(h) / 2}, 0, 2000)
 		frames(tt)
 	}
 	save("page-home-ready-end")

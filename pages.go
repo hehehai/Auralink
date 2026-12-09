@@ -8,24 +8,25 @@ package main
 // (permissions.go).
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/hehehai/Auralink/internal/i18n"
 	"github.com/hehehai/Auralink/internal/icons"
 )
 
 // pages builds the page the router shows.
-func (a *app) pages(c *ui.Context) {
-	a.router.View(c, func(r *ui.Route) {
+func (a *app) pages() {
+	a.router.View(func(r *ui.Route) {
 		for _, p := range pages {
 			if r.Match(p.path) {
 				r.Title(pageTitle(p.path))
-				a.page(c, p)
+				a.page(p)
 				return
 			}
 		}
 		r.Title(i18n.T("Not found"))
-		a.notFoundPage(c, r.Path())
-	}).Grow(1).MinHeight(0)
+		a.notFoundPage(r.Path())
+	}).Style(s.Grow(1), s.MinHeight(0))
 }
 
 // pageShown runs when the router goes to path: pages that read something
@@ -45,45 +46,45 @@ func (a *app) pageShown(path string) {
 }
 
 // page builds one page of the sidebar.
-func (a *app) page(c *ui.Context, p navPage) {
+func (a *app) page(p navPage) {
 	switch p.path {
 	case "/home":
-		a.homePage(c) // home_page.go
+		a.homePage() // home_page.go
 		return
 	case "/logs":
-		a.logsPage(c)
+		a.logsPage()
 		return
 	case "/providers":
-		a.providersPage(c)
+		a.providersPage()
 		return
 	case "/transcribe":
-		a.transcribePage(c) // feature_page.go
+		a.transcribePage() // feature_page.go
 		return
 	case "/translate":
-		a.translatePage(c) // feature_page.go
+		a.translatePage() // feature_page.go
 		return
 	case "/rewrite":
-		a.rewritePage(c) // feature_page.go
+		a.rewritePage() // feature_page.go
 		return
 	case "/history":
-		a.historyPage(c) // history_page.go
+		a.historyPage() // history_page.go
 		return
 	case "/app-enhancement":
-		a.appEnhancementPage(c) // appenhance_page.go
+		a.appEnhancementPage() // appenhance_page.go
 		return
 	case "/dictionary":
-		a.dictionaryPage(c) // dictionary_page.go
+		a.dictionaryPage() // dictionary_page.go
 		return
 	}
-	pageHeader(c, pageTitle(p.path), nil)
-	emptyState(c, p.icon, pageTitle(p.path), "", nil)
+	pageHeader(pageTitle(p.path), nil)
+	emptyState(p.icon, pageTitle(p.path), "", nil)
 }
 
-func (a *app) notFoundPage(c *ui.Context, path string) {
-	pageHeader(c, i18n.T("Not found"), nil)
-	emptyState(c, icons.Magnifer, i18n.T("There is no page at %s.", path), "", func() {
-		if ui.Button(c.Key("go-home"), i18n.T("Go to Home")).Clicked() {
+func (a *app) notFoundPage(path string) {
+	pageHeader(i18n.T("Not found"), nil)
+	emptyState(icons.Magnifer, i18n.T("There is no page at %s.", path), "", func() {
+		ui.Button(i18n.T("Go to Home")).Key("go-home").OnClick(func() {
 			a.navigate("/home")
-		}
+		})
 	})
 }

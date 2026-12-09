@@ -225,7 +225,7 @@ func TestSendFeedbackMenuPaletteAndTray(t *testing.T) {
 	openExternal = func(u string) { opened = append(opened, u) }
 	t.Cleanup(func() { openExternal = old })
 	a.sendFeedback()
-	if !a.settingsOpen || a.shownPath() != "/settings/feedback" || !has(tt, "Send feedback on the web") || !has(tt, "Open GitHub") {
+	if !a.settingsOpen.Peek() || a.shownPath() != "/settings/feedback" || !has(tt, "Send feedback on the web") || !has(tt, "Open GitHub") {
 		t.Fatalf("path %s texts %q", a.shownPath(), tt.Texts())
 	}
 	click(t, tt, "Open GitHub")
@@ -267,6 +267,7 @@ var fbFailures = []fbFailure{
 		f.a.keys.(*memKeyring).fail = os.ErrPermission
 		f.a.navigate("/providers")
 		f.a.provTab = 1
+		f.a.bump()
 		click(t, f.tt, "DeepSeek")
 		f.a.provDlg.key = "sk-1"
 		click(t, f.tt, "Save")
@@ -282,6 +283,7 @@ var fbFailures = []fbFailure{
 		f.a.navigate("/history")
 		f.frames()
 		f.a.hist.err = "database is locked"
+		f.a.bump()
 	}},
 }
 

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/plugins/glass"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/hehehai/Auralink/internal/appctx"
 	"github.com/hehehai/Auralink/internal/asr"
@@ -287,12 +288,12 @@ func TestFadeSpans(t *testing.T) {
 	var prev uint8
 	for i, sp := range spans {
 		b.WriteString(sp.Text)
-		if sp.Color.A < prev {
-			t.Errorf("span %d %q: alpha %v after %v", i, sp.Text, sp.Color.A, prev)
+		if style.Resolve(sp.Style).TextColor().A < prev {
+			t.Errorf("span %d %q: alpha %v after %v", i, sp.Text, style.Resolve(sp.Style).TextColor().A, prev)
 		}
-		prev = sp.Color.A
+		prev = style.Resolve(sp.Style).TextColor().A
 	}
-	if b.String() != shown || spans[0].Color.A > 80 || spans[len(spans)-1].Color != ovLiveColor || spans[len(spans)-1].Text != "fghij" {
+	if b.String() != shown || style.Resolve(spans[0].Style).TextColor().A > 80 || style.Resolve(spans[len(spans)-1].Style).TextColor() != ovLiveColor || spans[len(spans)-1].Text != "fghij" {
 		t.Errorf("spans %+v", spans)
 	}
 	if shown, at, _ := fadeSpans("abc", 0, measure); shown != "abc" || at != 0 {
@@ -390,9 +391,9 @@ func overlayShots(t *testing.T, a *app, out, suffix string, dark bool) {
 			Raw: "make it more formal", Selection: "hey, the release slips to thursday, sorry!",
 			Problem: &session.Problem{Code: session.ProblemLLM, Err: errors.New("deepseek: server error (503): overloaded")}}, nil, nil},
 	}
-	desk, line := ui.RGB(246, 246, 248), ui.RGB(150, 156, 166)
+	desk, line := style.RGB(246, 246, 248), style.RGB(150, 156, 166)
 	if dark {
-		desk, line = ui.RGB(30, 31, 36), ui.RGB(120, 128, 140)
+		desk, line = style.RGB(30, 31, 36), style.RGB(120, 128, 140)
 	}
 	for i, st := range states {
 		id := "shot" + itoa(i)
@@ -434,20 +435,20 @@ func overlayShots(t *testing.T, a *app, out, suffix string, dark bool) {
 			menuDY = a.ov.frame.Y - a.ov.lang.frame.Y
 			h += menuDY
 		}
-		tt := hudTester(func(c *ui.Context) {
+		tt := hudTester(func() {
 			// The desktop: a page of text lines.
-			ui.Column(c).Absolute().Fill().Background(desk).Padding(10, 14).Gap(8).Children(func() {
+			ui.Column().Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill), style.Background(desk), style.Padding(10, 14), style.Gap(8)).Children(func() {
 				for j := range 12 {
-					ui.Box(c.Key(itoa(j))).Height(6).Width(float32(w) * (0.45 + 0.4*float32((j*37)%10)/10)).Radius(3).Background(line)
+					ui.Box().Key(itoa(j)).Style(style.Height(6), style.Width(float32(w)*(0.45+0.4*float32((j*37)%10)/10)), style.Radius(3), style.Background(line))
 				}
 			})
 			// The window's material: what is under the face, blurred.
-			ui.Box(c).Absolute().Left(layout.Pad).Top(float32(layout.Pad + menuDY)).Right(layout.Pad).Bottom(layout.Pad).Radius(radius).Material(glass.Blur{Radius: 8})
+			ui.Box().Style(style.Position(style.Absolute), style.Left(layout.Pad), style.Top(float32(layout.Pad+menuDY)), style.Right(layout.Pad), style.Bottom(layout.Pad), style.Radius(radius)).Material(glass.Blur{Radius: 8})
 			// Positioned too, to paint over the blur.
-			ui.Box(c).Absolute().Left(0).Top(float32(menuDY)).Right(0).Bottom(0).Children(func() { a.overlayView(c) })
+			ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(float32(menuDY)), style.Right(0), style.Bottom(0)).Children(func() { a.overlayView() })
 			if menuDY > 0 {
 				m := a.ov.lang.frame
-				ui.Box(c).Absolute().Left(float32(m.X - a.ov.frame.X)).Top(0).Width(float32(m.Width)).Height(float32(m.Height)).Children(func() { a.langMenuView(c) })
+				ui.Box().Style(style.Position(style.Absolute), style.Left(float32(m.X-a.ov.frame.X)), style.Top(0), style.Width(float32(m.Width)), style.Height(float32(m.Height))).Children(func() { a.langMenuView() })
 			}
 		}, w, h)
 		tt.SetScale(2)

@@ -101,7 +101,7 @@ func (a *app) openMute() {
 		Log: func(level, msg string) {
 			logs.Append(core.LogEntry{Time: time.Now(), Level: core.Severity(level), Source: muteSource, Message: msg})
 		},
-		OnUnmutable: func(id string) { a.post(func() { a.showMuteNote(id) }) },
+		OnUnmutable: func(id string) { a.postBG(func() { a.showMuteNote(id) }) },
 	})
 }
 
@@ -148,7 +148,7 @@ func (a *app) recordingAudio(was, s session.Snapshot) {
 		if sounds && cue == stopCue {
 			sounds = false
 			once := sync.Once{}
-			then := func() { once.Do(func() { a.post(func() { a.async(func() { play(sound) }) }) }) }
+			then := func() { once.Do(func() { a.async(func() { play(sound) }) }) }
 			time.AfterFunc(stopCueMax, then) // the output is slow to come back: the cue anyway
 			a.mute.Release(id, then)
 		} else {
@@ -173,7 +173,7 @@ func (a *app) recordingAudio(was, s session.Snapshot) {
 				case <-done:
 				case <-time.After(wait):
 				}
-				a.post(engage)
+				a.postBG(engage)
 			})
 		} else {
 			engage()

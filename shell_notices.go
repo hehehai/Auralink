@@ -13,6 +13,7 @@ import (
 	"slices"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/hehehai/Auralink/internal/core"
 	"github.com/hehehai/Auralink/internal/helper"
@@ -40,6 +41,7 @@ const noticeLayers = 2
 func (a *app) noticePosted(n core.Notification) {
 	a.notices = slices.DeleteFunc(a.notices, func(x core.Notification) bool { return x.ID == n.ID })
 	a.notices = slices.Insert(a.notices, 0, n)
+	a.bump()
 }
 
 // notify posts a notification (on any goroutine).
@@ -50,7 +52,11 @@ func (a *app) notify(sev core.Severity, title, body, link string) {
 // dismissNotice removes one notification (its card's ×).
 func (a *app) dismissNotice(id string) {
 	a.notices = slices.DeleteFunc(a.notices, func(n core.Notification) bool { return n.ID == id })
+	if len(a.notices) == 0 {
+		a.noticesOpen.Set(false)
+	}
 	a.problemSeen(id)
+	a.bump()
 	notes := a.notes
 	a.async(func() { notes.Dismiss(context.Background(), id) })
 }
@@ -61,7 +67,8 @@ func (a *app) clearNotices() {
 		a.problemSeen(n.ID)
 	}
 	a.notices = nil
-	a.noticesOpen = false
+	a.noticesOpen.Set(false)
+	a.bump()
 	notes := a.notes
 	a.async(func() { notes.Clear(context.Background()) })
 }
@@ -89,6 +96,10 @@ func (a *app) setProblem(id, code string, n *core.Notification) {
 		delete(a.problemCode, id)
 		if i >= 0 {
 			a.notices = slices.Delete(a.notices, i, i+1)
+			if len(a.notices) == 0 {
+				a.noticesOpen.Set(false)
+			}
+			a.bump()
 			notes := a.notes
 			a.async(func() { notes.Dismiss(context.Background(), id) })
 		}
@@ -160,7 +171,7 @@ func (a *app) checkHelper() {
 
 // cardAction runs a card's action: restart the helper, or open its link.
 func (a *app) cardAction(n core.Notification) {
-	a.noticesOpen = false
+	a.noticesOpen.Set(false)
 	switch n.Link {
 	case linkRestartHelper:
 		a.restartHelper()
@@ -174,99 +185,121 @@ func (a *app) cardAction(n core.Notification) {
 
 // noticeStack is the cards, newest on top, the next ones peeking under it,
 // with a count and Clear all over them when there are more than one.
-func (a *app) noticeStack(c *ui.Context) {
-	t := c.Theme()
-	k := tok(t)
-	list := a.notices // as this frame shows them: Clear all or × may change a.notices
-	if len(list) == 0 {
-		return
-	}
-	layers := min(len(list)-1, noticeLayers)
-	step, inset := px(t, 6), px(t, 8)
-	ui.Column(c.Key("notices")).Gap(px(t, sp1)).Children(func() {
-		if len(list) > 1 {
-			ui.Row(c).AlignItems(ui.Center).Padding(0, px(t, 2)).Children(func() {
-				ui.Text(c, i18n.N(len(list), "%d notification", "%d notifications", len(list))).
-					FontSize(px(t, fsMicro)).TextColor(k.Text3).SingleLine().Grow(1).MinWidth(0)
-				b := ui.ButtonBase(c.Key("notices-clear")).Padding(px(t, 1), px(t, 4)).Radius(px(t, 4)).Label(i18n.T("Clear all"))
-				if b.Hovered() {
-					b.Background(k.Hover)
-				}
-				b.Children(func() {
-					ui.Text(c, i18n.T("Clear all")).FontSize(px(t, fsMicro)).TextColor(k.Text2).SingleLine()
-				})
-				if b.Clicked() {
-					a.clearNotices()
-				}
-			})
+func (a *app) noticeStack() {
+
+	t := viewTheme()
+	ui.Dynamic(func() {
+		a.rev.Get()
+		list := a.notices
+		if len(list) == 0 {
+			return
 		}
-		ui.Column(c).Children(func() {
-			a.noticeCard(c, list[0])
-			// The cards under it: their foot shows, a step lower and
-			// narrower each (the bottom of a rounded card, clipped).
-			r := px(t, radiusControl+2)
-			for i := 1; i <= layers; i++ {
-				f := float32(i)
-				ui.Box(c).Height(step).Margin(0, inset*f).Clip().Shrink(0).Children(func() {
-					ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(step+2*r).
-						Radius(r).Background(k.Bg).Border(1, k.Line).Opacity(1 - 0.15*f)
+		layers := min(len(list)-1, noticeLayers)
+		step, inset := px(t, 6), px(t, 8)
+		ui.Column().Key("notices").Style(s.Gap(px(t, sp1))).Children(func() {
+			if len(list) > 1 {
+				ui.Row().Style(s.Align(s.Center), s.Padding(0, px(t, 2))).Children(func() {
+					ui.Text(i18n.N(len(list), "%d notification", "%d notifications", len(list))).
+						Style(s.FontSize(px(t, fsMicro)), s.TextColor(uiTok.Text3), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
+					b := ui.ButtonBase().Key("notices-clear").Style(
+						s.Padding(px(t, 1), px(t, 4)),
+						s.Radius(px(t, 4)),
+						s.Hover(s.Background(uiTok.Hover)),
+					).Label(i18n.T("Clear all"))
+					b.Children(func() {
+						ui.Text(i18n.T("Clear all")).Style(s.FontSize(px(t, fsMicro)), s.TextColor(uiTok.Text2), s.SingleLine(true))
+					})
+					b.OnClick(func() {
+						a.clearNotices()
+					})
 				})
 			}
+			ui.Column().Children(func() {
+				a.noticeCard(list[0])
+				// The cards under it: their foot shows, a step lower and
+				// narrower each (the bottom of a rounded card, clipped).
+				r := px(t, radiusControl+2)
+				for i := 1; i <= layers; i++ {
+					f := float32(i)
+					ui.Box().Style(s.Height(step), s.Margin(0, inset*f), s.Overflow(s.Clip), s.NoShrink(true)).Children(func() {
+						ui.Box().Style(
+							s.Position(s.Absolute),
+							s.Left(0),
+							s.Right(0),
+							s.Bottom(0),
+							s.Height(step+2*r),
+							s.Radius(r),
+							s.Background(uiTok.Bg),
+							s.BorderWidth(1),
+							s.BorderColor(uiTok.Line),
+							s.Opacity(1-0.15*f),
+						)
+					})
+				}
+			})
 		})
 	})
 }
 
 // noticeCard is a notification: its severity's icon, title, one or two
 // lines, the action, and × at the top right.
-func (a *app) noticeCard(c *ui.Context, n core.Notification) {
-	t := c.Theme()
-	k := tok(t)
-	ic, col := icons.InfoCircle, k.Text2
+func (a *app) noticeCard(n core.Notification) {
+
+	t := viewTheme()
+	ic, col := icons.InfoCircle, uiTok.Text2
 	switch n.Severity {
 	case core.SeverityError:
-		ic, col = icons.DangerCircle, k.Danger
+		ic, col = icons.DangerCircle, uiTok.Danger
 	case core.SeverityWarning:
-		ic, col = icons.DangerTriangle, k.Warning
+		ic, col = icons.DangerTriangle, uiTok.Warning
 	case core.SeveritySuccess:
-		ic, col = icons.CheckCircle, k.Success
+		ic, col = icons.CheckCircle, uiTok.Success
 	}
-	card := ui.Column(c.Key("notice-"+n.ID)).Gap(px(t, 2)).Padding(px(t, 6), px(t, sp1), px(t, sp2), px(t, sp2)).
-		Radius(px(t, radiusControl+2)).Background(k.Bg).Border(1, k.Line).Shadow(0, 2, 8, 0, ui.RGBA(0, 0, 0, 0.06)).
-		Tooltip(i18n.DateTime(n.Time))
+	card := ui.Column().Key("notice-"+n.ID).Style(
+		s.Gap(px(t, 2)),
+		s.Padding(px(t, 6), px(t, sp1), px(t, sp2), px(t, sp2)),
+		s.Radius(px(t, radiusControl+2)),
+		s.Background(uiTok.Bg),
+		s.BorderWidth(1),
+		s.BorderColor(uiTok.Line),
+		s.Shadow(s.BoxShadow{X: 0, Y: 2, Blur: 8, Spread: 0, Color: s.RGBA(0, 0, 0, 0.06)}),
+	).Tooltip(i18n.DateTime(n.Time))
 	card.Children(func() {
-		ui.Row(c).Gap(px(t, 6)).AlignItems(ui.Start).Children(func() {
-			ui.Icon(c, ic.Linear).Size(px(t, 14), px(t, 14)).TextColor(col).Shrink(0).Margin(px(t, 3), 0, 0, 0)
-			ui.Text(c, n.Title).FontSize(px(t, fsCaption)).FontWeight(600).MaxLines(2).Ellipsis("…").Grow(1).MinWidth(0).Margin(px(t, 2), 0, 0, 0)
-			b := ghostBase(c.Key("notice-close")).Size(px(t, 20), px(t, 20)).Center().Shrink(0).Label(i18n.T("Dismiss")).Tooltip(i18n.T("Dismiss"))
+		ui.Row().Style(s.Gap(px(t, 6)), s.Align(s.Start)).Children(func() {
+			ui.Icon(ic.Linear).Style(s.Width(px(t, 14)), s.Height(px(t, 14)), s.TextColor(col), s.NoShrink(true), s.Margin(px(t, 3), 0, 0, 0))
+			ui.Text(n.Title).Style(s.FontSize(px(t, fsCaption)), s.FontWeight(600), s.MaxLines(2), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0), s.Margin(px(t, 2), 0, 0, 0))
+			b := ghostBase().Key("notice-dismiss-"+n.ID).Style(s.Width(px(t, 20)), s.Height(px(t, 20)), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Label(i18n.T("Dismiss")).Tooltip(i18n.T("Dismiss"))
 			b.Children(func() {
-				ui.Icon(c, icons.Close.Linear).Size(px(t, 12), px(t, 12)).TextColor(k.Text3)
+				ui.Icon(icons.Close.Linear).Style(s.Width(px(t, 12)), s.Height(px(t, 12)), s.TextColor(uiTok.Text3))
 			})
-			if b.Clicked() {
+			b.OnClick(func() {
 				a.dismissNotice(n.ID)
-			}
+			})
 		})
 		// Under the title, from its start.
-		ui.Column(c).Gap(px(t, 2)).Padding(0, px(t, sp1), 0, px(t, 20)).Children(func() {
+		ui.Column().Style(s.Gap(px(t, 2)), s.Padding(0, px(t, sp1), 0, px(t, 20))).Children(func() {
 			if n.Body != "" {
-				ui.Text(c, n.Body).FontSize(px(t, fsMicro)).TextColor(k.Text2).MaxLines(3).Ellipsis("…")
+				ui.Text(n.Body).Style(s.FontSize(px(t, fsMicro)), s.TextColor(uiTok.Text2), s.MaxLines(3), s.Ellipsis("…"))
 			}
 			if n.Link != "" {
 				label := cardActionLabel(n.Link)
-				b := ui.ButtonBase(c.Key("notice-act")).Padding(px(t, 2), 0).Label(label).AlignSelf(ui.Start).MinWidth(0)
+				b := ui.ButtonBase().Key("notice-act").Style(
+					s.Padding(px(t, 2), 0),
+					s.AlignSelf(s.Start),
+					s.MinWidth(0),
+					s.Hover(s.Underline(true)),
+				).Label(label)
 				b.Children(func() {
-					txt := ui.Text(c, label).FontSize(px(t, fsMicro)).FontWeight(500).TextColor(k.AccentInk).SingleLine().Ellipsis("…").MinWidth(0)
-					if b.Hovered() {
-						txt.Underline()
-					}
+					ui.Text(label).Style(s.FontSize(px(t, fsMicro)), s.FontWeight(500), s.TextColor(uiTok.AccentInk), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 				})
-				if b.Clicked() {
+				b.OnClick(func() {
 					a.cardAction(n)
-				}
+				})
 			}
 			if n.ID == problemHelper {
 				st := a.helperStatus()
-				ui.Row(c).Children(func() { // at the start, as the action above
-					a.reportLink(c, failure{key: string(st.Reason) + "@" + st.Since.UTC().Format(time.RFC3339Nano), title: i18n.T("The helper stopped"),
+				ui.Row().Children(func() { // at the start, as the action above
+					a.reportLink(failure{key: string(st.Reason) + "@" + st.Since.UTC().Format(time.RFC3339Nano), title: i18n.T("The helper stopped"),
 						code: codeHelper, kind: "helper_" + string(st.Reason), where: "Sidebar › Helper card", message: st.Err, atError: true})
 				})
 			}
@@ -276,21 +309,22 @@ func (a *app) noticeCard(c *ui.Context, n core.Notification) {
 
 // noticePopover is the rail's: the same stack, then Settings, which the
 // rail's icon opens when there is no notification.
-func (a *app) noticePopover(c *ui.Context) {
-	t := c.Theme()
-	ui.Column(c).Width(px(t, 260)).Gap(px(t, sp2)).Padding(px(t, sp1)).Children(func() {
-		a.noticeStack(c)
-		ui.Divider(c)
-		b := ghostBase(c.Key("notices-settings")).Padding(px(t, 6), px(t, sp2)).Gap(px(t, sp2)).Justify(ui.Start).Label(i18n.T("Settings"))
+func (a *app) noticePopover() {
+
+	t := viewTheme()
+	ui.Column().Style(s.Width(px(t, 260)), s.Gap(px(t, sp2)), s.Padding(px(t, sp1))).Children(func() {
+		a.noticeStack()
+		ui.Divider()
+		b := ghostBase().Key("popover-settings").Style(s.Padding(px(t, 6), px(t, sp2)), s.Gap(px(t, sp2)), s.Justify(s.Start)).Label(i18n.T("Settings"))
 		b.Children(func() {
-			ui.Icon(c, icons.Settings.Linear).Size(px(t, 16), px(t, 16)).TextColor(tok(t).Text2)
-			ui.Text(c, i18n.T("Settings")).SingleLine().Grow(1)
-			ui.Text(c, "⌘,").FontSize(px(t, fsMicro)).TextColor(tok(t).Text3)
+			ui.Icon(icons.Settings.Linear).Style(s.Width(px(t, 16)), s.Height(px(t, 16)), s.TextColor(uiTok.Text2))
+			ui.Text(i18n.T("Settings")).Style(s.SingleLine(true), s.Grow(1))
+			ui.Text("⌘,").Style(s.FontSize(px(t, fsMicro)), s.TextColor(uiTok.Text3))
 		})
-		if b.Clicked() {
-			a.noticesOpen = false
+		b.OnClick(func() {
+			a.noticesOpen.Set(false)
 			a.navigate("/settings")
-		}
+		})
 	})
 }
 

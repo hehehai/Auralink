@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/hehehai/Auralink/internal/i18n"
 	"github.com/hehehai/Auralink/internal/icons"
@@ -33,34 +34,61 @@ type settingsState struct {
 }
 
 // settingsForm is the settings pages' view state: the controls bind to
-// these, and their changes go to the service.
+// these signals, and their changes go to the service.
 type settingsForm struct {
 	systemLocale string // mygo.App.Locale(), read when the window opens
 
-	language     string // label
-	mainLanguage string // label
-	theme        int
-	scale        int
-	reduceMotion bool
-	menuBar      bool
-	closeToTray  bool
-	openAtLogin  bool
-	proxyMode    string // label
-	proxy        string // custom proxy
-	keepHistory  bool
-	keepAudio    bool
-	logText      bool
-	sounds       bool
-	skipSilence  bool        // !Audio.VAD.Off
-	cleanSound   bool        // !Audio.Clean.Off
-	muteOutput   bool        // Audio.MuteOn()
-	sidebar      int         // automatic, names and icons, icons only (settings_appearance.go)
-	ovStyle      overlayForm // settings_overlay.go
+	language     *ui.Signal[string] // label
+	mainLanguage *ui.Signal[string] // label
+	theme        *ui.Signal[int]
+	scale        *ui.Signal[int]
+	reduceMotion *ui.Signal[bool]
+	menuBar      *ui.Signal[bool]
+	closeToTray  *ui.Signal[bool]
+	openAtLogin  *ui.Signal[bool]
+	proxyMode    *ui.Signal[string] // label
+	proxy        *ui.Signal[string] // custom proxy
+	keepHistory  *ui.Signal[bool]
+	keepAudio    *ui.Signal[bool]
+	logText      *ui.Signal[bool]
+	sounds       *ui.Signal[bool]
+	skipSilence  *ui.Signal[bool] // !Audio.VAD.Off
+	cleanSound   *ui.Signal[bool] // !Audio.Clean.Off
+	muteOutput   *ui.Signal[bool] // Audio.MuteOn()
+	sidebar      *ui.Signal[int]  // automatic, names and icons, icons only (settings_appearance.go)
+	ovStyle      overlayForm      // settings_overlay.go
 
-	clearHistoryAsk bool // Privacy's Clear the history… dialog
+	clearHistoryAsk *ui.Signal[bool] // Privacy's Clear the history… dialog
 	// loginIs is whether macOS opens Auralink at login, as last read or
 	// set: the setting changes it only when they differ.
 	loginIs bool
+}
+
+func (a *app) initSettingsForm() {
+	f := &a.settingsForm
+	if f.language != nil {
+		return
+	}
+	f.language = ui.NewSignal("")
+	f.mainLanguage = ui.NewSignal("")
+	f.theme = ui.NewSignal(0)
+	f.scale = ui.NewSignal(0)
+	f.reduceMotion = ui.NewSignal(false)
+	f.menuBar = ui.NewSignal(false)
+	f.closeToTray = ui.NewSignal(false)
+	f.openAtLogin = ui.NewSignal(false)
+	f.proxyMode = ui.NewSignal("")
+	f.proxy = ui.NewSignal("")
+	f.keepHistory = ui.NewSignal(false)
+	f.keepAudio = ui.NewSignal(false)
+	f.logText = ui.NewSignal(false)
+	f.sounds = ui.NewSignal(false)
+	f.skipSilence = ui.NewSignal(false)
+	f.cleanSound = ui.NewSignal(false)
+	f.muteOutput = ui.NewSignal(false)
+	f.sidebar = ui.NewSignal(0)
+	f.clearHistoryAsk = ui.NewSignal(false)
+	a.initOverlayForm()
 }
 
 // settingsSection is a section of the settings dialog.
@@ -134,6 +162,16 @@ func (a *app) settingsChanged(old, new settings.Settings) {
 	a.prefs = new
 	if old.General.Language != new.General.Language {
 		a.applyLocale()
+		a.uiEpoch.Set(a.uiEpoch.Peek() + 1)
+	}
+	if old.Appearance.Theme != new.Appearance.Theme || old.Appearance.Scale != new.Appearance.Scale {
+		a.themeSig.Set(a.themeSig.Peek() + 1)
+		if a.fbWin != nil {
+			a.fbWin.Invalidate()
+		}
+	}
+	if old.Appearance.Scale != new.Appearance.Scale || old.Appearance.ReduceMotion != new.Appearance.ReduceMotion {
+		a.uiEpoch.Set(a.uiEpoch.Peek() + 1)
 	}
 	if old.Network.Proxy != new.Network.Proxy {
 		a.loadProxyInfo()
@@ -175,32 +213,36 @@ func (a *app) settingsChanged(old, new settings.Settings) {
 	a.checkServices()
 	a.checkHelper()
 	a.loadSettingsForm()
+	a.bump()
 }
 
-// applyTheme sets the frame's theme from the appearance settings: a
-// forced light or dark theme, the UI scale, which grows the text and the
-// spacing (sizes of our own scale with px), and the design tokens
-// (ui_tokens.go) over MyGo's colours.
-func (a *app) applyTheme(c *ui.Context) {
+// applyTheme sets the window's theme from the appearance settings: a
+// forced light or dark theme (or system light/dark pair), the UI scale,
+// which grows the text and the spacing (sizes of our own scale with px),
+// and the design tokens (ui_tokens.go) over MyGo's colours.
+func (a *app) applyTheme() {
+	c := ui.Current()
 	ap := a.prefs.Appearance
-	sys := c.Theme()
-	th := *sys
-	if (ap.Theme == "light" && sys.Dark) || (ap.Theme == "dark" && !sys.Dark) {
-		if ap.Theme == "dark" {
-			th = *ui.DarkTheme()
-		} else {
-			th = *ui.LightTheme()
+	makeThemed := func(base *ui.Theme) *ui.Theme {
+		th := *base
+		if sc := c.Preferences().TextScale; sc > 0 {
+			th.FontSize *= sc
 		}
-		if s := c.Preferences().TextScale; s > 0 {
-			th.FontSize *= s
+		if sc := float32(ap.Scale); sc > 0 && sc != 1 {
+			th.FontSize *= sc
+			th.Spacing = th.Space(1) * sc
 		}
+		styleTheme(&th)
+		return &th
 	}
-	if s := float32(ap.Scale); s > 0 && s != 1 {
-		th.FontSize *= s
-		th.Spacing = th.Space(1) * s
+	switch ap.Theme {
+	case "light":
+		c.SetTheme(makeThemed(ui.LightTheme()))
+	case "dark":
+		c.SetTheme(makeThemed(ui.DarkTheme()))
+	default:
+		c.SetThemes(makeThemed(ui.LightTheme()), makeThemed(ui.DarkTheme()))
 	}
-	styleTheme(&th)
-	c.SetTheme(&th)
 }
 
 func proxyOptions() []string {
@@ -211,37 +253,45 @@ var scaleLabels = []string{"90%", "100%", "110%", "125%"}
 
 // loadSettingsForm sets the controls from a.prefs.
 func (a *app) loadSettingsForm() {
+	a.initSettingsForm()
 	s := a.prefs
 	f := &a.settingsForm
-	f.language = languageOptions()[0]
+	lang := languageOptions()[0]
 	for i, tag := range i18n.Supported() {
 		if tag == s.General.Language {
-			f.language = languageOptions()[i+1]
+			lang = languageOptions()[i+1]
 		}
 	}
-	f.mainLanguage = mainLanguageOptions()[0]
+	f.language.Set(lang)
+	mainLang := mainLanguageOptions()[0]
 	if i := slices.Index(mainLanguages, s.General.MainLanguage); i >= 0 {
-		f.mainLanguage = mainLanguageOptions()[i+1]
+		mainLang = mainLanguageOptions()[i+1]
 	}
-	f.theme = max(0, slices.Index(settings.Themes, s.Appearance.Theme))
-	f.scale = max(0, slices.Index(settings.Scales, s.Appearance.Scale))
-	f.reduceMotion = s.Appearance.ReduceMotion
-	f.menuBar, f.closeToTray, f.openAtLogin = s.General.MenuBar, s.General.CloseToTray, s.General.LaunchAtLogin
+	f.mainLanguage.Set(mainLang)
+	f.theme.Set(max(0, slices.Index(settings.Themes, s.Appearance.Theme)))
+	f.scale.Set(max(0, slices.Index(settings.Scales, s.Appearance.Scale)))
+	f.reduceMotion.Set(s.Appearance.ReduceMotion)
+	f.menuBar.Set(s.General.MenuBar)
+	f.closeToTray.Set(s.General.CloseToTray)
+	f.openAtLogin.Set(s.General.LaunchAtLogin)
 	px := proxyOptions()
 	switch s.Network.Proxy {
 	case "":
-		f.proxyMode = px[0]
+		f.proxyMode.Set(px[0])
 	case settings.ProxyDirect:
-		f.proxyMode = px[1]
+		f.proxyMode.Set(px[1])
 	default:
-		f.proxyMode, f.proxy = px[2], s.Network.Proxy
+		f.proxyMode.Set(px[2])
+		f.proxy.Set(s.Network.Proxy)
 	}
-	f.keepHistory, f.keepAudio, f.logText = s.Privacy.KeepHistory, s.Privacy.KeepAudio, s.Privacy.LogText
-	f.sounds = s.Audio.Sounds
-	f.skipSilence = !s.Audio.VAD.Off
-	f.cleanSound = !s.Audio.Clean.Off
-	f.muteOutput = s.Audio.MuteOn()
-	f.sidebar = sidebarChoice(s.Appearance)
+	f.keepHistory.Set(s.Privacy.KeepHistory)
+	f.keepAudio.Set(s.Privacy.KeepAudio)
+	f.logText.Set(s.Privacy.LogText)
+	f.sounds.Set(s.Audio.Sounds)
+	f.skipSilence.Set(!s.Audio.VAD.Off)
+	f.cleanSound.Set(!s.Audio.Clean.Off)
+	f.muteOutput.Set(s.Audio.MuteOn())
+	f.sidebar.Set(sidebarChoice(s.Appearance))
 	a.loadOverlayForm() // settings_overlay.go
 }
 
@@ -262,13 +312,13 @@ func (a *app) syncOpenAtLogin() {
 
 // openSettings shows the settings dialog at a section's path ("/network").
 func (a *app) openSettings(sub string) {
-	if a.setRouter.Path() != sub || !a.settingsOpen {
+	if a.setRouter.Path() != sub || !a.settingsOpen.Peek() {
 		a.settingsShown(sub)
 	}
 	if a.setRouter.Path() != sub {
 		a.setRouter.Replace(sub)
 	}
-	a.settingsOpen = true
+	a.settingsOpen.Set(true)
 }
 
 // settingsShown runs when the settings dialog goes to a section: sections
@@ -285,90 +335,114 @@ func (a *app) settingsShown(sub string) {
 // shownPath is the path of what shows: the settings dialog's section
 // ("/settings/network") while it is open, else the page's.
 func (a *app) shownPath() string {
-	if a.settingsOpen {
-		return "/settings" + a.setRouter.Path()
-	}
-	return a.router.Path()
+	return ui.Untrack(func() string {
+		if a.settingsOpen.Peek() {
+			return "/settings" + a.setRouter.Path()
+		}
+		return a.router.Path()
+	})
 }
 
 // settingsDialog is Settings (⌘,): a dialog over the page, its sections
 // in a column on the left (AudioSmith 0.3: Typeless-style).
-func (a *app) settingsDialog(c *ui.Context) {
-	if !a.settingsOpen {
-		return
-	}
+func (a *app) settingsDialog() {
+	c := ui.Current()
 	t := c.Theme()
-	k := tok(t)
-	w, h := c.Size()
-	dw, dh := settingsDialogSize(t, w, h)
-	ui.DialogBase(c.Key("settings-dialog"), &a.settingsOpen, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.32))
-		panel.Width(dw).Height(dh).Radius(px(t, radiusCard)).Background(k.Bg).Clip().
-			Shadow(0, 16, 48, 0, ui.RGBA(0, 0, 0, 0.28)).Label(i18n.T("Settings"))
-		ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
+	ui.DialogBase(a.settingsOpen, func(backdrop, panel ui.Element) {
+		backdrop.Style(style.Background(style.RGBA(0, 0, 0, 0.32)))
+		panel.Key("settings-dialog").Style(
+			style.Dynamic(func() style.Attr {
+				sz := c.Size().Get()
+				dw, dh := settingsDialogSize(t, sz.Width, sz.Height)
+				return style.Of(style.Width(dw), style.Height(dh))
+			}),
+			style.Radius(px(t, radiusCard)),
+			style.Background(uiTok.Bg),
+			style.Overflow(style.Clip),
+			style.Shadow(style.BoxShadow{X: 0, Y: 16, Blur: 48, Spread: 0, Color: style.RGBA(0, 0, 0, 0.28)}),
+		).Label(i18n.T("Settings"))
+		ui.Row().Style(style.Grow(1), style.MinHeight(0), style.Align(style.Stretch)).Children(func() {
 			// As wide as the longest name: 诊断与关于, Overlay style.
-			ui.Column(c).Width(px(t, settingsColumnW)).Shrink(0).Background(k.Sidebar).Children(func() {
-				ui.Row(c).Height(px(t, 52)).Shrink(0).AlignItems(ui.Center).Padding(0, px(t, sp4)).Children(func() {
-					ui.Text(c, i18n.T("Settings")).FontSize(px(t, fsSection)).FontWeight(600).SingleLine()
+			ui.Column().Style(style.Width(px(t, settingsColumnW)), style.NoShrink(true), style.Background(uiTok.Sidebar)).Children(func() {
+				ui.Row().Style(style.Height(px(t, 52)), style.NoShrink(true), style.Align(style.Center), style.Padding(0, px(t, sp4))).Children(func() {
+					ui.Text(i18n.T("Settings")).Style(style.FontSize(px(t, fsSection)), style.FontWeight(600), style.SingleLine(true))
 				})
-				ui.Scroll(c).Grow(1).Children(func() {
-					ui.Column(c).Padding(0, px(t, sp2), px(t, sp2)).Gap(px(t, 2)).Children(func() {
-						cur := strings.TrimPrefix(a.setRouter.Path(), "/")
-						cur, _, _ = strings.Cut(cur, "/")
-						for _, s := range settingsSections() {
-							sel := cur == s.id
-							b := ui.ButtonBase(c.Key("settings-"+s.id)).Padding(px(t, 6), px(t, sp2)).Gap(px(t, sp2)).Radius(px(t, radiusControl)).
-								Justify(ui.Start).Label(s.title).Checked(sel)
-							switch {
-							case sel:
-								b.Background(k.Pressed)
-							case b.Hovered():
-								b.Background(k.Hover)
+				ui.ScrollView().Style(style.Grow(1)).Children(func() {
+					ui.Column().Style(style.Padding(0, px(t, sp2), px(t, sp2), px(t, sp2)), style.Gap(px(t, 2))).Children(func() {
+						for _, sec := range settingsSections() {
+							s := sec
+							isSel := func() bool {
+								cur := strings.TrimPrefix(a.setRouter.Path(), "/")
+								cur, _, _ = strings.Cut(cur, "/")
+								return cur == s.id
 							}
+							b := ui.ButtonBase().Key("settings-"+s.id).Style(
+								style.Padding(px(t, 6), px(t, sp2)),
+								style.Gap(px(t, sp2)),
+								style.Radius(px(t, radiusControl)),
+								style.Justify(style.Start),
+								style.Hover(style.Background(uiTok.Hover)),
+								style.Dynamic(func() style.Attr {
+									if isSel() {
+										return style.Background(uiTok.Pressed)
+									}
+									return style.Attr{}
+								}),
+							).Label(s.title).Checked(isSel)
 							b.Children(func() {
-								col := k.Text2
-								if sel {
-									col = k.Text
-								}
-								ui.Icon(c, settingsSectionIcon(s.id).Get(sel)).Size(px(t, 16), px(t, 16)).TextColor(col)
-								txt := ui.Text(c, s.title).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
-								if sel {
-									txt.FontWeight(600)
-								} else {
-									txt.TextColor(k.G[8])
-								}
-								if a.settingsDot(s.id) {
-									statusDot(c, k.Accent).Tooltip(i18n.T("New reply"))
-								}
+								ui.Dynamic(func() {
+									sel := isSel()
+									col := uiTok.Text2
+									if sel {
+										col = uiTok.Text
+									}
+									ui.Icon(settingsSectionIcon(s.id).Get(sel)).Style(style.Width(px(t, 16)), style.Height(px(t, 16)), style.TextColor(col))
+								})
+								ui.Text(s.title).Style(
+									style.SingleLine(true),
+									style.Ellipsis("…"),
+									style.MinWidth(0),
+									style.Grow(1),
+									style.Dynamic(func() style.Attr {
+										if isSel() {
+											return style.FontWeight(600)
+										}
+										return style.TextColor(uiTok.G[8])
+									}),
+								)
+								ui.Show(
+									func() bool { a.rev.Get(); return a.settingsDot(s.id) },
+									func() { statusDot(uiTok.Accent).Tooltip(i18n.T("New reply")) },
+								)
 							})
-							if b.Clicked() {
+							b.OnClick(func() {
 								a.navigate("/settings/" + s.id)
-							}
+							})
 						}
 					})
 				})
 			})
-			ui.Box(c).Width(1).Background(k.Line)
-			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-				a.setRouter.View(c, func(r *ui.Route) {
+			ui.Box().Style(style.Width(1), style.Background(uiTok.Line))
+			ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+				a.setRouter.View(func(r *ui.Route) {
 					title := ""
 					for _, s := range settingsSections() {
 						if r.Match("/" + s.id) {
 							title = s.title
 						}
 					}
-					ui.Row(c).Height(px(t, 52)).Shrink(0).AlignItems(ui.Center).Padding(0, px(t, sp3), 0, px(t, sp6)).Gap(px(t, sp2)).Children(func() {
-						ui.Text(c, title).FontSize(px(t, fsSection)).FontWeight(600).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
-						if iconButton(c.Key("settings-close"), icons.Close, i18n.T("Close")).Clicked() {
-							a.settingsOpen = false
-						}
-					})
-					ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
-						ui.Column(c).Padding(px(t, sp1), px(t, sp6), px(t, sp6)).Gap(px(t, sp4)).MaxWidth(px(t, settingsContentMaxW)).Children(func() {
-							a.settingsSection(c, r)
+					ui.Row().Style(style.Height(px(t, 52)), style.NoShrink(true), style.Align(style.Center), style.Padding(0, px(t, sp3), 0, px(t, sp6)), style.Gap(px(t, sp2))).Children(func() {
+						ui.Text(title).Style(style.FontSize(px(t, fsSection)), style.FontWeight(600), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Grow(1))
+						iconButton(icons.Close, i18n.T("Close")).Key("settings-close").OnClick(func() {
+							a.settingsOpen.Set(false)
 						})
 					})
-				}).Grow(1).MinHeight(0)
+					ui.ScrollView().Style(style.Grow(1), style.MinHeight(0)).Children(func() {
+						ui.Column().Style(style.Padding(px(t, sp1), px(t, sp6), px(t, sp6), px(t, sp6)), style.Gap(px(t, sp4)), style.MaxWidth(px(t, settingsContentMaxW))).Children(func() {
+							a.settingsSection(r)
+						})
+					})
+				}).Style(style.Grow(1), style.MinHeight(0))
 			})
 		})
 	})
@@ -393,8 +467,8 @@ func settingsDialogSize(t *ui.Theme, w, h float32) (dw, dh float32) {
 }
 
 // settingsSection builds the section of the settings dialog r shows.
-func (a *app) settingsSection(c *ui.Context, r *ui.Route) {
-	sections := map[string]func(*ui.Context){
+func (a *app) settingsSection(r *ui.Route) {
+	sections := map[string]func(){
 		"general":     a.generalSettings,
 		"permissions": a.permissionsSettings, // permissions.go
 		"audio":       a.audioSettings,       // settings_audio.go
@@ -411,9 +485,9 @@ func (a *app) settingsSection(c *ui.Context, r *ui.Route) {
 		if r.Match("/" + s.id) {
 			r.Title(s.title)
 			a.lastSettings = s.id
-			sections[s.id](c)
+			sections[s.id]()
 			return
 		}
 	}
-	ui.Text(c, i18n.T("There is no page at %s.", a.shownPath())).TextColor(c.Theme().TextMuted)
+	ui.Text(i18n.T("There is no page at %s.", a.shownPath())).Style(style.TextColor(style.Palette.TextMuted))
 }

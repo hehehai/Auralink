@@ -19,7 +19,7 @@ import (
 func pageTester(t *testing.T, path string) (*app, *ui.Tester) {
 	t.Helper()
 	a, _, tt := newTestApp(t)
-	tt.SetSize(windowWidth, 2400)
+	tt.Resize(windowWidth, 2400)
 	a.navigate(path)
 	frames(tt)
 	return a, tt

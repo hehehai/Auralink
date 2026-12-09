@@ -28,7 +28,7 @@ func snapshotsHome(t *testing.T, out string) {
 		}{{"zh-Hans", true}, {"en", false}} {
 			for _, state := range []string{"first-missing", "first-ready", "returning"} {
 				a, _, tt := newTestApp(t)
-				tt.SetSize(size[0], size[1])
+				tt.Resize(float32(size[0]), float32(size[1]))
 				tt.SetDark(run.dark)
 				tt.SetScale(2)
 				a.version = "0.1.0"
