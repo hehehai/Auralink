@@ -2,11 +2,12 @@
 
 All notable changes to Auralink. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/). This file is English; CHANGELOG.zh-Hans.md has the same versions in Chinese. Each version's section is what the update panel and actnow.dev's changelog show, in the app's or the page's language (docs/release.md).
 
-## [Unreleased]
+## [0.1.0-beta.8] - 2026-12-10
 
 ### Changed
+- Upgraded the native UI rendering engine for smoother scrolling, faster window updates, and more responsive interactions across settings, history, logs, and the floating overlay.
+- Refined the in-app feedback window with a more compact layout and streamlined controls.
 - Shared settings and API keys say “Shared across ActNow” instead of naming the other ActNow apps.
-- App framework updated to ActNow's v0.10.0-actnow.4 (based on upstream 0.10.0).
 
 ## [0.1.0-beta.7] - 2026-11-17
 

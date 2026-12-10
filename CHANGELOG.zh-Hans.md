@@ -2,11 +2,12 @@
 
 Auralink 的重要变更。格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。本文件是 CHANGELOG.md 的简体中文版，版本段一一对应；更新面板和 actnow.dev 的更新日志按 app 或网页的语言显示其中一份（docs/release.md）。
 
-## [Unreleased]
+## [0.1.0-beta.8] - 2026-12-10
 
 ### 变更
+- 升级原生界面渲染引擎，提升设置、历史记录、日志与浮窗等界面的响应流畅度与渲染表现。
+- 优化应用内反馈窗口布局，界面更紧凑，操作更直观。
 - 共享的设置和 API 密钥改为显示“ActNow 共用”，不再列出其他 ActNow App 的名字。
-- 应用框架换成 ActNow 维护的 v0.10.0-actnow.4（基于上游 0.10.0）。
 
 ## [0.1.0-beta.7] - 2026-11-17
 
