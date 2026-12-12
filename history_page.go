@@ -270,12 +270,23 @@ func (a *app) historyPage() {
 	}, func(_, _ []store.Entry) bool { return false })
 	ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
 		ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-			ui.Dynamic(func() {
+			// Built again only as the list shows or goes: a bump (a
+			// minute passed, a session changed) keeps the list, its
+			// scroll and its focus; its rows follow items by their keys.
+			ui.DynamicOn(func() string {
 				a.rev.Get()
 				switch {
 				case h.listFor == "":
-					// The first read is on its way: no empty state yet.
+					return "loading"
 				case len(h.list) == 0:
+					return "empty " + h.listFor // its words follow the tab and the search
+				}
+				return "list"
+			}, func(state string) {
+				switch {
+				case state == "loading":
+					// The first read is on its way: no empty state yet.
+				case state != "list":
 					a.historyEmpty()
 				default:
 					ui.List(items, func(e store.Entry) string { return e.ID }, func(e store.Entry, _ ui.ListRow) {
@@ -374,6 +385,10 @@ func (a *app) historyRow(e store.Entry) {
 		}),
 	).Label(title)
 	row.OnClick(func() {
+		// Its keys (⌘C, Delete) act on the row clicked, as 0.10's did:
+		// MyGo 1.0 gives a click on a button the focus only with Full
+		// Keyboard Access on.
+		row.Focus()
 		if h.sel == e.ID {
 			h.setSel("")
 		} else {
@@ -394,7 +409,8 @@ func (a *app) historyRow(e store.Entry) {
 					a.entryStatus(e) // history_retry.go
 				})
 			})
-			ui.Text(uitext.EntryMeta(e)).Style(s.FontSize(px(t, fsCaption)), s.TextColor(uiTok.Text3), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
+			// "3 min ago": the row stays while its entry does.
+			ui.Text(func() string { a.rev.Get(); return uitext.EntryMeta(e) }).Style(s.FontSize(px(t, fsCaption)), s.TextColor(uiTok.Text3), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 		})
 	})
 }
