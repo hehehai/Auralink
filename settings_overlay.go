@@ -219,14 +219,18 @@ func (a *app) overlayPreview() {
 			} else {
 				placeAttrs = append(placeAttrs, style.Bottom(off))
 			}
-			ui.Row().Style(placeAttrs...).Children(func() {
-				ui.Box().Key("ov-preview-pill").Style(style.Width(float32(w)), style.Height(layout.PillH), style.NoShrink(true)).Children(func() {
-					// The blur of what is under it, then the face, positioned
-					// too to paint over the blur.
-					ui.Box().Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill), style.Radius(radius)).Material(glass.Blur{Radius: 8})
-					face := ui.Column().Key("ov-preview-face").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0))
-					faceStyle(face, o, ovRecording, layout.PillH).Children(func() {
-						overlayPill(previewSession(), ovRecording, pillLook{time: o.ShowTime, w: w})
+			// In the overlay's own theme, as the overlay window draws
+			// (0.10 set it around the pill).
+			ui.ThemeScope(overlayTheme(), func() {
+				ui.Row().Style(placeAttrs...).Children(func() {
+					ui.Box().Key("ov-preview-pill").Style(style.Width(float32(w)), style.Height(layout.PillH), style.NoShrink(true)).Children(func() {
+						// The blur of what is under it, then the face, positioned
+						// too to paint over the blur.
+						ui.Box().Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill), style.Radius(radius)).Material(glass.Blur{Radius: 8})
+						face := ui.Column().Key("ov-preview-face").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0))
+						faceStyle(face, o, ovRecording, layout.PillH).Children(func() {
+							overlayPill(previewSession(), ovRecording, pillLook{time: o.ShowTime, w: w})
+						})
 					})
 				})
 			})

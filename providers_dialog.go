@@ -89,155 +89,165 @@ func (a *app) providerDialogView() {
 		}
 	})
 
+	// Built again for another service: a dialog opened over another
+	// (the setup guide's cards) shows the new one's.
 	ui.Show(openSig, func() {
-		d := &a.provDlg
-		pr, _ := providers.LookupPreset(d.kind, d.id)
-		acc := providers.Account(d.kind, d.id)
-		name := uitext.PresetName(pr)
-		sub := i18n.T("Speech recognition · %s", uitext.ModeLabel(pr))
-		if d.kind == providers.LLM {
-			sub = i18n.T("Language model · %s", uitext.ModeLabel(pr))
-		}
-		enabledSig := bindSignal(a.rev, &d.enabled)
-		nameSig := bindSignal(a.rev, &d.name)
-		appIDSig := bindSignal(a.rev, &d.appID)
-		keySig := bindSignal(a.rev, &d.key)
-		endpointSig := bindSignal(a.rev, &d.endpoint)
-		modelSig := bindSignal(a.rev, &d.model)
-		customModelSig := bindSignal(a.rev, &d.customModel)
-		promptSig := bindSignal(a.rev, &d.prompt)
+		ui.DynamicOn(func() string {
+			a.rev.Get()
+			return string(a.provDlg.kind) + "/" + a.provDlg.id
+		}, func(string) { a.providerDialogBody(t, openSig) })
+	})
+}
 
-		dialogFrame("prov-dialog", openSig, name, sub, 560, func() {
-			ui.Row().Style(style.Gap(px(t, sp2)), style.Align(style.Center), style.Wrap(true)).Children(func() {
-				what := i18n.T("Your recordings are sent to %s to be recognised.", name)
-				switch {
-				case d.kind == providers.ASR && pr.Mode == providers.ModeFile && pr.ID != providers.StepFunASR:
-					what = i18n.T("Your recordings are sent to the service at the endpoint below to be recognised.")
-				case d.kind == providers.LLM && pr.Custom:
-					what = i18n.T("Recognised and selected text is sent to the service at the endpoint below.")
-				case d.kind == providers.LLM:
-					what = i18n.T("Recognised and selected text is sent to %s.", name)
-				}
-				caption(what).Style(style.Grow(1), style.Basis(px(t, 240)))
-				if pr.KeyURL != "" {
-					ui.Link(i18n.T("Get a key"), pr.KeyURL).Key("prov-keyurl").Style(style.FontSize(px(t, fsCaption)))
-				}
+// providerDialogBody is the open dialog of a.provDlg's service.
+func (a *app) providerDialogBody(t *ui.Theme, openSig *ui.Signal[bool]) {
+	d := &a.provDlg
+	pr, _ := providers.LookupPreset(d.kind, d.id)
+	acc := providers.Account(d.kind, d.id)
+	name := uitext.PresetName(pr)
+	sub := i18n.T("Speech recognition · %s", uitext.ModeLabel(pr))
+	if d.kind == providers.LLM {
+		sub = i18n.T("Language model · %s", uitext.ModeLabel(pr))
+	}
+	enabledSig := bindSignal(a.rev, &d.enabled)
+	nameSig := bindSignal(a.rev, &d.name)
+	appIDSig := bindSignal(a.rev, &d.appID)
+	keySig := bindSignal(a.rev, &d.key)
+	endpointSig := bindSignal(a.rev, &d.endpoint)
+	modelSig := bindSignal(a.rev, &d.model)
+	customModelSig := bindSignal(a.rev, &d.customModel)
+	promptSig := bindSignal(a.rev, &d.prompt)
+
+	dialogFrame("prov-dialog", openSig, name, sub, 560, func() {
+		ui.Row().Style(style.Gap(px(t, sp2)), style.Align(style.Center), style.Wrap(true)).Children(func() {
+			what := i18n.T("Your recordings are sent to %s to be recognised.", name)
+			switch {
+			case d.kind == providers.ASR && pr.Mode == providers.ModeFile && pr.ID != providers.StepFunASR:
+				what = i18n.T("Your recordings are sent to the service at the endpoint below to be recognised.")
+			case d.kind == providers.LLM && pr.Custom:
+				what = i18n.T("Recognised and selected text is sent to the service at the endpoint below.")
+			case d.kind == providers.LLM:
+				what = i18n.T("Recognised and selected text is sent to %s.", name)
+			}
+			caption(what).Style(style.Grow(1), style.Basis(px(t, 240)))
+			if pr.KeyURL != "" {
+				ui.Link(i18n.T("Get a key"), pr.KeyURL).Key("prov-keyurl").Style(style.FontSize(px(t, fsCaption)))
+			}
+		})
+		settingRow("prov-enabled", i18n.T("Use this service"), i18n.T("Off, the features skip it but keep its setup and key."), func() {
+			ui.Switch(enabledSig, "").Key("prov-enabled-switch").Label(i18n.T("Use this service"))
+		})
+		if pr.Custom {
+			fieldInfo(i18n.T("Name"), "", func() {
+				ui.TextInput(nameSig).Placeholder(name).Key("prov-name").Label(i18n.T("Name"))
 			})
-			settingRow("prov-enabled", i18n.T("Use this service"), i18n.T("Off, the features skip it but keep its setup and key."), func() {
-				ui.Switch(enabledSig, "").Key("prov-enabled-switch").Label(i18n.T("Use this service"))
+		}
+		if pr.AppID {
+			fieldInfo(i18n.T("App ID"), i18n.T("From the app in the Volcengine speech console, with its Access Token below. A key of the newer console needs no App ID."), func() {
+				ui.TextInput(appIDSig).Placeholder(i18n.T("Optional")).Key("prov-appid").Label(i18n.T("App ID"))
 			})
-			if pr.Custom {
-				fieldInfo(i18n.T("Name"), "", func() {
-					ui.TextInput(nameSig).Placeholder(name).Key("prov-name").Label(i18n.T("Name"))
-				})
-			}
-			if pr.AppID {
-				fieldInfo(i18n.T("App ID"), i18n.T("From the app in the Volcengine speech console, with its Access Token below. A key of the newer console needs no App ID."), func() {
-					ui.TextInput(appIDSig).Placeholder(i18n.T("Optional")).Key("prov-appid").Label(i18n.T("App ID"))
-				})
-			}
-			ui.Show(
-				func() bool { a.rev.Get(); return a.offerShown() },
-				func() { a.sharedKeyOffer(name) },
-				func() {
-					ui.Show(
-						func() bool {
-							a.rev.Get()
-							info := a.keyInfos[acc]
-							return info.state == actnow.KeyFailed && keySig.Get() == ""
-						},
-						func() {
-							info := a.keyInfos[acc]
-							notice("prov-key-err", noticeWarn, i18n.T("Could not read the key from the Keychain. Check that Auralink may use the login Keychain, then open this again."), info.errText(), nil, nil)
-						},
-					)
-					ui.Show(
-						func() bool {
-							a.rev.Get()
-							info := a.keyInfos[acc]
-							return info.state == actnow.KeyGone && keySig.Get() == ""
-						},
-						func() {
-							caption(i18n.T("The ActNow family's key this service used is no longer in the Keychain: enter the key again."))
-						},
-					)
-					a.keyField(acc, keySig)
-					a.sharedKeyNotes(name, acc, keySig) // family_keys_view.go
-				},
-			)
-			epInfo := i18n.T("Leave empty for the service's own. https:// (wss:// for streaming); http:// only to this Mac or a private network (LAN, Tailscale).")
-			if d.kind == providers.ASR && pr.Mode == providers.ModeFile && pr.ID != providers.StepFunASR {
-				epInfo = i18n.T("Any OpenAI-compatible transcription address (Groq, SiliconFlow…), or its API root ending in /v1. https://; http:// only to this Mac or a private network (LAN, Tailscale).")
-			}
-			fieldInfo(i18n.T("Endpoint"), epInfo, func() {
-				ph := pr.Endpoint
-				if ph == "" {
-					ph = "https://…/v1"
-				}
-				ui.TextInput(endpointSig).Placeholder(ph).Key("prov-endpoint").Label(i18n.T("Endpoint"))
+		}
+		ui.Show(
+			func() bool { a.rev.Get(); return a.offerShown() },
+			func() { a.sharedKeyOffer(name) },
+			func() {
 				ui.Show(
-					func() bool { return netx.PlainOverNetwork(endpointSig.Get()) },
-					func() { caption(i18n.T("Not encrypted: your key and text cross the network in plain text.")) },
-				)
-			})
-			fieldInfo(i18n.T("Model"), "", func() {
-				opts := append(slices.Clone(pr.Models), i18n.T("Other model…"))
-				if !slices.Contains(opts, d.model) {
-					opts = append([]string{d.model}, opts...)
-				}
-				ui.Select(modelSig, opts).Key("prov-model").Label(i18n.T("Model")).Style(style.Width(px(t, 320)))
-				ui.Show(
-					func() bool { return modelSig.Get() == i18n.T("Other model…") },
+					func() bool {
+						a.rev.Get()
+						info := a.keyInfos[acc]
+						return info.state == actnow.KeyFailed && keySig.Get() == ""
+					},
 					func() {
-						ui.TextInput(customModelSig).Placeholder(i18n.T("Model id")).Key("prov-model-custom").Label(i18n.T("Model id"))
+						info := a.keyInfos[acc]
+						notice("prov-key-err", noticeWarn, i18n.T("Could not read the key from the Keychain. Check that Auralink may use the login Keychain, then open this again."), info.errText(), nil, nil)
 					},
 				)
+				ui.Show(
+					func() bool {
+						a.rev.Get()
+						info := a.keyInfos[acc]
+						return info.state == actnow.KeyGone && keySig.Get() == ""
+					},
+					func() {
+						caption(i18n.T("The ActNow family's key this service used is no longer in the Keychain: enter the key again."))
+					},
+				)
+				a.keyField(acc, keySig)
+				a.sharedKeyNotes(name, acc, keySig) // family_keys_view.go
+			},
+		)
+		epInfo := i18n.T("Leave empty for the service's own. https:// (wss:// for streaming); http:// only to this Mac or a private network (LAN, Tailscale).")
+		if d.kind == providers.ASR && pr.Mode == providers.ModeFile && pr.ID != providers.StepFunASR {
+			epInfo = i18n.T("Any OpenAI-compatible transcription address (Groq, SiliconFlow…), or its API root ending in /v1. https://; http:// only to this Mac or a private network (LAN, Tailscale).")
+		}
+		fieldInfo(i18n.T("Endpoint"), epInfo, func() {
+			ph := pr.Endpoint
+			if ph == "" {
+				ph = "https://…/v1"
+			}
+			ui.TextInput(endpointSig).Placeholder(ph).Key("prov-endpoint").Label(i18n.T("Endpoint"))
+			ui.Show(
+				func() bool { return netx.PlainOverNetwork(endpointSig.Get()) },
+				func() { caption(i18n.T("Not encrypted: your key and text cross the network in plain text.")) },
+			)
+		})
+		fieldInfo(i18n.T("Model"), "", func() {
+			opts := append(slices.Clone(pr.Models), i18n.T("Other model…"))
+			if !slices.Contains(opts, d.model) {
+				opts = append([]string{d.model}, opts...)
+			}
+			ui.Select(modelSig, opts).Key("prov-model").Label(i18n.T("Model")).Style(style.Width(px(t, 320)))
+			ui.Show(
+				func() bool { return modelSig.Get() == i18n.T("Other model…") },
+				func() {
+					ui.TextInput(customModelSig).Placeholder(i18n.T("Model id")).Key("prov-model-custom").Label(i18n.T("Model id"))
+				},
+			)
+		})
+		if pr.Prompt {
+			fieldInfo(i18n.T("Recognition prompt"), i18n.T("Words about what you say (topics, names, how to spell them) that help recognition. Your dictionary's terms are added to it."), func() {
+				ui.TextArea(promptSig).Placeholder(i18n.T("Optional")).Key("prov-prompt").Label(i18n.T("Recognition prompt")).Style(style.MinHeight(px(t, 64)))
 			})
-			if pr.Prompt {
-				fieldInfo(i18n.T("Recognition prompt"), i18n.T("Words about what you say (topics, names, how to spell them) that help recognition. Your dictionary's terms are added to it."), func() {
-					ui.TextArea(promptSig).Placeholder(i18n.T("Optional")).Key("prov-prompt").Label(i18n.T("Recognition prompt")).Style(style.MinHeight(px(t, 64)))
+		}
+		ui.Dynamic(func() {
+			a.rev.Get()
+			if d.err != "" {
+				var report func()
+				if d.errKeychain {
+					report = func() {
+						a.reportLink(failure{key: string(d.kind) + "/" + d.id, title: i18n.T("Could not save the key in the Keychain."), code: codeKey,
+							kind: kindKeySave, where: "Model services › Service › Save", message: d.errMore})
+					}
+				}
+				notice("prov-dlg-err", noticeError, d.err, d.errMore, report, func() {
+					d.err, d.errMore, d.errKeychain = "", "", false
+					a.bump()
 				})
 			}
+		})
+	}, func() {
+		ui.Button(i18n.T("Test connection")).Key("prov-dlg-test").Disabled(func() bool {
+			a.rev.Get()
+			return d.test.running || d.saving
+		}).Style(style.NoShrink(true)).OnClick(func() {
+			a.testDialog()
+		})
+		// The test's state, beside its button; a long reason is cut, its
+		// ⓘ tells the whole of it.
+		ui.Row().Key("prov-dlg-status").Style(style.Gap(px(t, sp1)), style.Align(style.Center), style.Grow(1), style.Shrink(1), style.Basis(0), style.MinWidth(0)).Children(func() {
 			ui.Dynamic(func() {
 				a.rev.Get()
-				if d.err != "" {
-					var report func()
-					if d.errKeychain {
-						report = func() {
-							a.reportLink(failure{key: string(d.kind) + "/" + d.id, title: i18n.T("Could not save the key in the Keychain."), code: codeKey,
-								kind: kindKeySave, where: "Model services › Service › Save", message: d.errMore})
-						}
-					}
-					notice("prov-dlg-err", noticeError, d.err, d.errMore, report, func() {
-						d.err, d.errMore, d.errKeychain = "", "", false
-						a.bump()
-					})
-				}
+				testStatus(d.test, true)
 			})
-		}, func() {
-			ui.Button(i18n.T("Test connection")).Key("prov-dlg-test").Disabled(func() bool {
-				a.rev.Get()
-				return d.test.running || d.saving
-			}).Style(style.NoShrink(true)).OnClick(func() {
-				a.testDialog()
-			})
-			// The test's state, beside its button; a long reason is cut, its
-			// ⓘ tells the whole of it.
-			ui.Row().Key("prov-dlg-status").Style(style.Gap(px(t, sp1)), style.Align(style.Center), style.Grow(1), style.Shrink(1), style.Basis(0), style.MinWidth(0)).Children(func() {
-				ui.Dynamic(func() {
-					a.rev.Get()
-					testStatus(d.test, true)
-				})
-			})
-			ghostButton(i18n.T("Cancel")).Key("prov-dlg-cancel").Style(style.NoShrink(true)).OnClick(func() {
-				openSig.Set(false)
-			})
-			primaryButton(i18n.T("Save")).Key("prov-dlg-save").Disabled(func() bool {
-				a.rev.Get()
-				return d.saving
-			}).Style(style.NoShrink(true)).OnClick(func() {
-				a.saveProviderDialog(false)
-			})
+		})
+		ghostButton(i18n.T("Cancel")).Key("prov-dlg-cancel").Style(style.NoShrink(true)).OnClick(func() {
+			openSig.Set(false)
+		})
+		primaryButton(i18n.T("Save")).Key("prov-dlg-save").Disabled(func() bool {
+			a.rev.Get()
+			return d.saving
+		}).Style(style.NoShrink(true)).OnClick(func() {
+			a.saveProviderDialog(false)
 		})
 	})
 }

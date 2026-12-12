@@ -52,11 +52,19 @@ var obLLMPresets = []string{"deepseek", "dashscope", "volcengine", "openai"}
 func (a *app) obServicesStep() {
 	c := ui.Current()
 	t := viewTheme()
-	sz := c.Size().Peek()
-	dw, _ := onboardingDialogSize(t, sz.Width, sz.Height)
-	room := dw - px(t, 2*obPadX) - px(t, 4) // the column's padding, rounding
-	cols := max(1, int((room+px(t, sp3))/(px(t, obCardMinW)+px(t, sp3))))
-	cardW := (room - px(t, sp3)*float32(cols-1)) / float32(cols)
+	// The cards' width follows the window's (built again as it changes).
+	ui.DynamicOn(func() float32 {
+		sz := c.Size().Get()
+		dw, _ := onboardingDialogSize(t, sz.Width, sz.Height)
+		room := dw - px(t, 2*obPadX) - px(t, 4) // the column's padding, rounding
+		cols := max(1, int((room+px(t, sp3))/(px(t, obCardMinW)+px(t, sp3))))
+		return (room - px(t, sp3)*float32(cols-1)) / float32(cols)
+	}, a.obServicesCards)
+}
+
+// obServicesCards is the services step's sections, its cards cardW wide.
+func (a *app) obServicesCards(cardW float32) {
+	t := viewTheme()
 	for _, kind := range []providers.Kind{providers.ASR, providers.LLM} {
 		ready := providers.Ready(a.prefs, kind, a.hasKey)
 		title := i18n.T("Speech recognition")

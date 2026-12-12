@@ -312,6 +312,7 @@ func soundRow(sp soundPickerSpec, choice, name, kind string) {
 					}
 					return style.Of(style.TextColor(uiTok.Text2), style.Hover(style.Background(uiTok.Hover), style.TextColor(uiTok.Text)))
 				}),
+				style.Checked(style.Background(uiTok.AccentSoft), style.TextColor(uiTok.AccentInk)), // not Selected's accent
 			).Label(tip).Tooltip(tip).Selected(isPlaying)
 			p.Children(func() {
 				ui.Icon(icons.TurntableMusicNoteLineDuotone.Linear).Style(style.Width(px(t, 15)), style.Height(px(t, 15)))
@@ -340,6 +341,9 @@ func soundRow(sp soundPickerSpec, choice, name, kind string) {
 				}
 				return style.Hover(style.Background(uiTok.Hover))
 			}),
+			// MyGo 1.0's Selected paints the accent while checked: the
+			// row keeps its pressed grey (0.10's Selected only said it).
+			style.Checked(style.Background(uiTok.Pressed), style.TextColor(uiTok.Text)),
 		).Label(name).Selected(isChosen)
 		r.OnClick(func() {
 			sp.Choose(choice)
