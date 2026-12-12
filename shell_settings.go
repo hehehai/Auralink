@@ -384,7 +384,7 @@ func (a *app) settingsDialog() {
 								style.Hover(style.Background(uiTok.Hover)),
 								style.Dynamic(func() style.Attr {
 									if isSel() {
-										return style.Background(uiTok.Pressed)
+										return style.Of(style.Background(uiTok.Pressed), style.Hover(style.Background(uiTok.Pressed))) // chosen first, hovered or not
 									}
 									return style.Attr{}
 								}),

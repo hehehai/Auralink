@@ -267,7 +267,7 @@ func (a *app) palette() {
 							style.Dynamic(func() style.Attr {
 								sel := max(0, min(a.paletteSel.Get(), len(items)-1))
 								if idx == sel {
-									return style.Background(uiTok.Pressed)
+									return style.Of(style.Background(uiTok.Pressed), style.Hover(style.Background(uiTok.Pressed)))
 								}
 								return style.Attr{}
 							}),

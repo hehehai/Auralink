@@ -292,7 +292,7 @@ func (a *app) railButton(key string, ic icons.Icon, label string, tip func() str
 		style.Hover(style.Background(uiTok.Hover)),
 		style.Dynamic(func() style.Attr {
 			if selected() {
-				return style.Background(uiTok.Pressed)
+				return style.Of(style.Background(uiTok.Pressed), style.Hover(style.Background(uiTok.Pressed))) // chosen first, hovered or not
 			}
 			return style.Attr{}
 		}),
@@ -345,32 +345,19 @@ func (a *app) sidebar() {
 			for _, g := range navGroups {
 				items := func() {
 					for _, p := range g.pages {
-						path := p.path
-						ic := p.icon
-						item := ui.SidebarItem(path, ic.Linear, pageTitle(path)).Style(
-							style.Padding(px(t, 4), px(t, sp2)),
-							style.Dynamic(func() style.Attr {
-								if a.nav.Get() == path {
-									return style.Of(style.Background(uiTok.Pressed), style.FontWeight(600), style.TextColor(uiTok.Text))
-								}
-								return style.TextColor(uiTok.G[8])
-							}),
-						)
-						ui.Show(
-							func() bool { a.rev.Get(); return a.navBadge(path) != "" },
-							func() {
-								item.Children(func() {
-									ui.Badge(func() string { a.rev.Get(); return a.navBadge(path) })
-								})
-							},
-						)
+						path, ic := p.path, p.icon
+						// Built again as it is chosen or left: its icon
+						// (Bold when chosen) is the item's own.
+						ui.DynamicOn(func() bool { return a.nav.Get() == path }, func(sel bool) { a.navItem(path, ic, sel) })
 					}
 				}
 				if g.id == "" {
 					items()
 					continue
 				}
-				ui.SidebarSection(groupTitle(g.id), a.sectionOpen(g.id), items).Key("nav-" + g.id).Style(style.Margin(px(t, 2), 0, 0, 0))
+				// MyGo 1.0 pads a section after the first by 12 above:
+				// 0.10's had none.
+				ui.SidebarSection(groupTitle(g.id), a.sectionOpen(g.id), items).Key("nav-"+g.id).Style(style.Padding(0), style.Margin(px(t, 2), 0, 0, 0))
 			}
 		}).Style(style.Grow(1), style.MinHeight(0), style.Background(style.Transparent), style.Padding(0, px(t, 10), px(t, sp2), px(t, 10))).Label(i18n.T("Sections")).OnChange(func() {
 			a.navigate(a.nav.Peek())
@@ -412,6 +399,36 @@ func (a *app) sidebar() {
 			a.navigate("/settings")
 		})
 	})
+}
+
+// navItem is a page's item in the sidebar. MyGo draws an item's icon in
+// the accent, and the chosen one's in the accent's text colour while the
+// sidebar has the focus, with an accent ground under the pointer; the
+// sidebar's are in the secondary grey, the chosen page's in the text
+// colour on the pressed grey, focused or not, hovered or not (as 0.10's
+// local theme had them).
+func (a *app) navItem(path string, ic icons.Icon, sel bool) {
+	t := viewTheme()
+	attrs := []style.Attr{style.Padding(px(t, 4), px(t, sp2))}
+	icon := uiTok.Text2
+	if sel {
+		icon = uiTok.Text
+		attrs = append(attrs,
+			style.Background(uiTok.Pressed), style.FontWeight(600), style.TextColor(uiTok.Text),
+			style.Hover(style.Background(uiTok.Pressed)), style.Pressed(style.Background(uiTok.Pressed)))
+	} else {
+		attrs = append(attrs, style.TextColor(uiTok.G[8]),
+			style.Hover(style.Background(uiTok.G[2])), style.Pressed(style.Background(uiTok.G[3])))
+	}
+	item := ui.SidebarItem(path, ic.Get(sel), pageTitle(path)).IconColor(icon).Style(attrs...)
+	ui.Show(
+		func() bool { a.rev.Get(); return a.navBadge(path) != "" },
+		func() {
+			item.Children(func() {
+				ui.Badge(func() string { a.rev.Get(); return a.navBadge(path) })
+			})
+		},
+	)
 }
 
 // sidebarSearch is the sidebar's search field: it opens the palette.
