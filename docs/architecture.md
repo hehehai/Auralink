@@ -285,6 +285,8 @@ Not taken: jobs, hub (downloads), catalog, licence, engine's MLX side, services,
 | What | Command | Notes |
 |---|---|---|
 | All Go tests | `CGO_ENABLED=0 go test ./...` | Views in `ui.Tester` with a fake supervisor in process; the real supervisor against the fake helper process; protocol fixtures; the store over real SQLite (the plugin's library is downloaded and checked once, or `MYGO_NATIVE_SQLITECORE`); i18n key parity |
+| The change's tests | `scripts/test-changed.sh` (`--list`, `--direct`, `--shard i/n`, `--pkgs P`, `-- go test flags`) | the packages a change touches and the ones whose tests import them (`go list -test`), `-p 2`, under nice: the tier while working. The whole suite once, before a merge or a release |
+| The package main by topic | `scripts/test-shards.sh .` (`. overlay history`, `. --list`) | the root package (about a minute) in shards named in `scripts/test-shards.conf` by test file (snapshots, overlay, sessions, history, settings, shell; the files no shard names run in "rest") |
 | MyGo vet | `go tool mygo vet .` | `go vet ./...` and the UI-lifetime checks |
 | Race | `CGO_ENABLED=1 go test -race ./...` | needs cgo |
 | Snapshots, compared | `scripts/snapshots.sh check [BASE]` (`twice`: is it reproducible?; `render DIR`) | every set below (main, min, home, overlay, ink) of BASE (default: the merge base with origin/main) and of the working tree, compared pixel for pixel by `internal/tools/snapcmp`; about a minute; the pictures of what differs in `$SNAP_TMP/diff`. New snapshot tests call `runSnapshots` and make their directories with `testDir` (snapshot_env_test.go). The overlay's flows (`AURALINK_FLOW_SHOTS`) are left out: they run real goroutines, and their tests check the steps |
