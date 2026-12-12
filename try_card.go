@@ -157,17 +157,25 @@ func (a *app) noticeButton(key, action string, clear func()) func() {
 func (a *app) tryRecording(p string, s session.Snapshot) {
 
 	t := viewTheme()
+	// The levels, the clock and the live text follow a.live; the card
+	// around them, Stop and Cancel stay built while it records.
 	ui.Row().Style(style.Gap(px(t, sp3)), style.Align(style.Center)).Children(func() {
 		ui.Icon(kindIcon(s.Kind).Bold).Style(style.Width(px(t, 18)), style.Height(px(t, 18)), style.TextColor(uiTok.Record), style.NoShrink(true))
-		levelBars(s.Levels, !s.HeardAt.IsZero())
-		ui.Text(clock(s.Elapsed(time.Now()))).Style(style.FontSize(px(t, fsCaption)), style.Font("monospace"), style.TextColor(uiTok.Text2), style.NoShrink(true))
+		ui.Dynamic(func() {
+			a.live.Get()
+			levelBars(a.sess.Levels, !a.sess.HeardAt.IsZero())
+		})
+		ui.Text(func() string { a.live.Get(); return clock(a.sess.Elapsed(time.Now())) }).Style(style.FontSize(px(t, fsCaption)), style.Font("monospace"), style.TextColor(uiTok.Text2), style.NoShrink(true))
 	})
-	live := strings.TrimSpace(s.Partial)
-	if live == "" {
-		caption(i18n.T("Listening…"))
-	} else {
-		ui.Text(live).Style(style.MaxLines(4), style.Ellipsis("…"))
-	}
+	ui.Dynamic(func() {
+		a.live.Get()
+		live := strings.TrimSpace(a.sess.Partial)
+		if live == "" {
+			caption(i18n.T("Listening…"))
+		} else {
+			ui.Text(live).Style(style.MaxLines(4), style.Ellipsis("…"))
+		}
+	})
 	ui.Row().Style(style.Gap(px(t, sp2)), style.Align(style.Center)).Children(func() {
 		recordButton(i18n.T("Stop")).Key(p + "-try-stop").Label(i18n.T("Stop recording")).OnClick(func() {
 			a.stopSession()

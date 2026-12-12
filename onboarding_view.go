@@ -38,7 +38,7 @@ func (a *app) onboarding() {
 				elapsed += f.Delta
 				if elapsed >= 250*time.Millisecond {
 					elapsed = 0
-					a.bump()
+					a.bumpLive() // the clock (tryRecording)
 				}
 			} else {
 				elapsed = 0

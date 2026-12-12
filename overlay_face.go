@@ -57,7 +57,13 @@ func (a *app) overlayView() {
 
 	ui.Dynamic(func() {
 		a.ov.rev.Get()
-		a.ov.tick.Get()
+		if a.ov.mode != ovAnswer {
+			// The pill moves with the clock: it is built again on each
+			// tick (the pointer goes through it, nothing to keep). The
+			// card keeps its buttons, its scroll and its selection: only
+			// its waveform and spinner follow the clock (cardHeader).
+			a.ov.tick.Get()
+		}
 		a.overlayMeasure()
 		motion := a.overlayMotion()
 		look := pillLook{time: a.prefs.Overlay.ShowTime, motion: motion, phase: a.overlayPhase(), w: a.ov.w}

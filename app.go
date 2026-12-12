@@ -39,7 +39,12 @@ type app struct {
 	toasts   []string     // drained by the view's effect
 	toastSig *ui.Signal[int]
 	rev      *ui.Signal[int] // bumped on state mutations from post / async / handlers
-	lib      *library
+	// live is bumped instead of rev for what changes many times a second
+	// while a try records (the levels, the clock, the live text): only
+	// the views of these read it, the pages around them stay built
+	// (a Stop pressed as the page is built again is lost).
+	live *ui.Signal[int]
+	lib  *library
 	// postQueue replaces the window's queue in tests that run real
 	// goroutines (the helper's supervisor): they pump it on the test's
 	// goroutine. nil: post runs fn at once (other tests).
@@ -72,6 +77,7 @@ func newApp(lib *library, h *helperHost) *app {
 	a := &app{
 		lib:        lib,
 		rev:        ui.NewSignal(0),
+		live:       ui.NewSignal(0),
 		toastSig:   ui.NewSignal(0),
 		shellState: newShellState(),
 	}
@@ -93,12 +99,24 @@ func (a *app) bump() {
 	}
 }
 
+// bumpLive notifies the views of a recording's live state (live).
+func (a *app) bumpLive() {
+	if a.live != nil {
+		a.live.Set(a.live.Peek() + 1)
+	}
+}
+
 // post runs fn on the main thread and notifies reactive bindings; directly in tests.
 func (a *app) post(fn func()) {
-	run := func() {
+	a.postRun(func() {
 		fn()
 		a.bump()
-	}
+	})
+}
+
+// postRun runs fn on the main thread, as post, notifying nothing: fn
+// bumps what it changed.
+func (a *app) postRun(run func()) {
 	if a.win == nil {
 		if a.postQueue != nil {
 			a.postQueue(run)

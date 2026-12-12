@@ -115,7 +115,7 @@ func (a *app) featurePage(feature string) {
 		if a.sess.Try && a.sess.State == session.Recording {
 			if lastTick.IsZero() || f.Now.Sub(lastTick) >= 250*time.Millisecond {
 				lastTick = f.Now
-				a.bump()
+				a.bumpLive() // the clock (tryRecording)
 			}
 		} else {
 			lastTick = time.Time{}

@@ -19,6 +19,7 @@ package main
 import (
 	"context"
 	"os"
+	"reflect"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -143,7 +144,7 @@ func (a *app) openSessions() {
 		Scene:    a.sceneConfig(), // appenhance.go
 		Self:     os.Getpid(),
 		Activate: func(pid int) bool { ok, _ := activateTarget(pid); return ok },
-		OnChange: func(s session.Snapshot) { a.post(func() { a.sessionChanged(s) }) },
+		OnChange: func(s session.Snapshot) { a.postRun(func() { a.sessionChanged(s) }) }, // it bumps
 		Log: func(level, msg string) {
 			logs.Append(core.LogEntry{Time: time.Now(), Level: core.Severity(level), Source: sessionSource, Message: msg})
 		},
@@ -232,7 +233,21 @@ func (a *app) sessionChanged(s session.Snapshot) {
 	for _, fn := range a.afterSession { // events.go: the menu bar, the overlay
 		fn(was, s)
 	}
+	if liveOnly(was, s) {
+		a.bumpLive() // the levels, the live text: the pages stay built
+		return
+	}
 	a.bump()
+}
+
+// liveOnly says whether s changes no more than a recording's live state
+// from was: its levels, its live text, when it was first heard.
+func liveOnly(was, s session.Snapshot) bool {
+	if was.ID == "" || s.ID != was.ID || s.State != session.Recording || was.State != session.Recording {
+		return false
+	}
+	was.Rev, was.Levels, was.Partial, was.HeardAt = s.Rev, s.Levels, s.Partial, s.HeardAt
+	return reflect.DeepEqual(was, s)
 }
 
 // sessionEnded opens the answer card or shows a notice, and refreshes the

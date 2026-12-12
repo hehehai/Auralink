@@ -63,7 +63,10 @@ func (a *app) cardHeader(v cardView) {
 	if v.conversation {
 		// Voxt's: a small waveform in the title's place, moving while a
 		// follow-up records.
-		cardWave(v, a.overlayMotion(), a.overlayPhase())
+		ui.Dynamic(func() {
+			a.ov.tick.Get()
+			cardWave(v, a.overlayMotion(), a.overlayPhase())
+		})
 		ui.Spacer()
 	} else {
 		ui.Text(v.title).Style(s.FontSize(layout.CardTitleSize), s.FontWeight(600), s.TextColor(s.RGB(255, 255, 255)), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
@@ -74,7 +77,7 @@ func (a *app) cardHeader(v cardView) {
 				s.Height(12),
 				s.TextColor(s.RGBA(255, 255, 255, 0.88)),
 				s.NoShrink(true),
-				s.Rotate(float32(math.Mod(a.overlayPhase()*400, 360))),
+				s.Rotate(func() float32 { a.ov.tick.Get(); return float32(math.Mod(a.overlayPhase()*400, 360)) }),
 			).Label(i18n.T("Translating…"))
 		}
 		ui.Box().Style(s.Grow(1), s.MinWidth(0)) // Voxt's Spacer(minLength: 12): the gap
