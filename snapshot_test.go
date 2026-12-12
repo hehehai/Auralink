@@ -59,7 +59,8 @@ func snapshotsMain(t *testing.T, out string) {
 		save := func(name string) {
 			t.Helper()
 			a.toasts = nil
-			frames(tt)
+			syncShots(a) // snapshot_env_test.go
+			settle(tt)
 			f, err := os.Create(filepath.Join(out, name+"-"+suffix+".png"))
 			if err != nil {
 				t.Fatal(err)
@@ -89,6 +90,28 @@ func snapshotsMain(t *testing.T, out string) {
 				}
 			}
 			save("page-" + name)
+		}
+		// The sidebar with the focus (a click on it gives it): the chosen
+		// page's icon stays in the text colour on the pressed grey, as
+		// under the pointer (thread #205: MyGo 1.0 draws the accent).
+		a.navigate("/home")
+		if r, ok := tt.Find(pageTitle("/home")); ok {
+			tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+		}
+		save("sidebar-focused")
+		if r, ok := tt.Find(pageTitle("/transcribe")); ok {
+			tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+			frames(tt)
+			f, _ := os.Create(filepath.Join(out, "sidebar-focused-hover-other-"+suffix+".png"))
+			png.Encode(f, tt.Image())
+			f.Close()
+		}
+		if r, ok := tt.Find(pageTitle("/home")); ok {
+			tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+			frames(tt)
+			f, _ := os.Create(filepath.Join(out, "sidebar-focused-hover-chosen-"+suffix+".png"))
+			png.Encode(f, tt.Image())
+			f.Close()
 		}
 		snapshotHistoryDetail(a, save)   // history_page_test.go
 		historySettingsShots(a, save)    // history_settings_test.go

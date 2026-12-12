@@ -42,7 +42,8 @@ func snapshotsShortcuts(t *testing.T, out string) {
 			save := func(name string) {
 				t.Helper()
 				a.toasts = nil
-				frames(tt)
+				syncShots(a) // snapshot_env_test.go
+				settle(tt)
 				f, err := os.Create(filepath.Join(out, name+"-"+suffix+".png"))
 				if err != nil {
 					t.Fatal(err)

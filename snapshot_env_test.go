@@ -43,6 +43,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 var (
@@ -158,5 +160,44 @@ func pinStorage(a *app) {
 		if c.id != "logs" {
 			r.data += r.cats[i].bytes
 		}
+	}
+}
+
+// syncShots shows what a shot set in plain fields: their signals (an
+// open dialog, a choice) take the fields' values, and the views that read
+// the app's state build again (a bump). MyGo 0.10 drew from the fields
+// every frame; 1.0 builds a view again when what it read changes.
+func syncShots(a *app) {
+	set := func(sig *ui.Signal[bool], v bool) {
+		if sig != nil && sig.Peek() != v {
+			sig.Set(v)
+		}
+	}
+	p, h, hs := &a.aePage, &a.hist, &a.histSet
+	set(p.appsOpenSig, p.appsOpen)
+	set(p.browsersOpenSig, p.browsersOpen)
+	set(p.delAskSig, p.delAsk)
+	set(h.delAskSig, h.delAsk)
+	set(hs.openSig, hs.open)
+	set(hs.pruneAskSig, hs.pruneAsk)
+	set(hs.delAudioAskSig, hs.delAudioAsk)
+	if h.selSig != nil && h.selSig.Peek() != h.sel {
+		h.selSig.Set(h.sel)
+	}
+	if p.selSig != nil && p.selSig.Peek() != p.sel {
+		p.selSig.Set(p.sel)
+	}
+	a.bump()
+}
+
+// settle runs the frames a page's fade takes (MyGo 1.0's Router fades
+// a page in over 150 ms, the settings' sections too), so that a shot
+// shows it whole.
+func settle(tt *ui.Tester) {
+	// The pointer leaves the window: where the last click left it,
+	// MyGo 1.0 shows the row under it hovered (0.10's Tester did not).
+	tt.MoveTo(ui.Point{X: -1, Y: -1})
+	for range 20 {
+		tt.Frame()
 	}
 }
