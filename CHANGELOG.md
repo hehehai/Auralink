@@ -2,6 +2,17 @@
 
 All notable changes to Auralink. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/). This file is English; CHANGELOG.zh-Hans.md has the same versions in Chinese. Each version's section is what the update panel and actnow.dev's changelog show, in the app's or the page's language (docs/release.md).
 
+## [0.1.0-beta.9] - 2026-12-13
+
+### Fixed
+- Sidebar icons are grey again, and the page you are on is marked in the text colour: they no longer all turn the accent colour, the chosen icon no longer goes white and hard to see, and hovering no longer paints an accent block.
+- History keeps its place: the list no longer jumps back to the top every minute or when a dictation finishes, and a row you click no longer gets a blue focus ring, scrolls or overlaps the row below it. ⌘C and Delete still act on the row you clicked.
+- Recording a try no longer rebuilds the page every moment: a Stop pressed during a try is no longer lost, and only the levels, the clock and the live text update. The answer card no longer redraws itself many times a second.
+- Notifications show one at a time again, the newest replacing the one before.
+- Settings → Overlay style: the preview is drawn in the overlay's own light or dark look again.
+- The sound picker's rows and play buttons keep their normal colours; the setup guide's service cards follow the window's width; opening another service over the service dialog shows that service.
+- Clicking in the logs no longer draws a focus ring.
+
 ## [0.1.0-beta.8] - 2026-12-10
 
 ### Changed
