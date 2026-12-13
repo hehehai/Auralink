@@ -49,14 +49,11 @@ func countText(tt *ui.Tester, s string) int {
 	return n
 }
 
-// focusRow clicks a History row, which takes the focus (and shows its
-// details).
+// focusRow clicks a History row, whose keys then work: the row takes
+// the focus under Full Keyboard Access, the list (historyKeys) without.
 func focusRow(t *testing.T, tt *ui.Tester, label string) {
 	t.Helper()
 	click(t, tt, label)
-	if !tt.Focused(label) {
-		t.Fatalf("%q is not focused", label)
-	}
 }
 
 const insertedResult = "Let's move the design review to Thursday afternoon.\nI'll send the new agenda tonight."
@@ -253,7 +250,14 @@ func TestHistoryMenuDeleteOther(t *testing.T) {
 }
 
 func TestHistoryRowKeys(t *testing.T) {
+	for _, fka := range []bool{true, false} {
+		t.Run(map[bool]string{true: "FKA", false: "noFKA"}[fka], func(t *testing.T) { testHistoryRowKeys(t, fka) })
+	}
+}
+
+func testHistoryRowKeys(t *testing.T, fka bool) {
 	a, _, tt := newTestApp(t)
+	tt.SetPreferences(ui.Preferences{TextScale: 1, FullKeyboardAccess: fka})
 	seedHistory(t, a)
 	a.navigate("/history")
 	frames(tt)

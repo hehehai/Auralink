@@ -220,11 +220,13 @@ func (a *app) logRows(linesMemo *ui.Memo[[]core.LogEntry], v logView) {
 		}).KeepOffset(func() bool { return o.scroll.Y() <= logAtTop })
 		list := listEl.Key("logs-rows")
 
+		// No ring: a click on the lines focuses the list (for ⌘C, ⌘A), and
+		// a click is not keyboard navigation, which macOS draws none for.
 		list.TrackScroll(o.scroll).Style(
 			style.Grow(1),
 			style.MinHeight(0),
 			style.Padding(px(t, 5), px(t, sp3-4), px(t, 5), px(t, sp6-4)),
-		).Focusable().Label(i18n.T("Log lines"))
+		).Focusable().FocusRing(false).Label(i18n.T("Log lines"))
 
 		o.scrollTop = func() { listEl.ScrollTo(0, style.Start) }
 		s.listEl = list
