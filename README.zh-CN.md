@@ -2,9 +2,11 @@
 
 [English](README.md) · **简体中文**
 
+> [!IMPORTANT]
+> **Auralink 已停止维护。** 不再开发、不再提供支持，也不会有新版本。仓库以只读方式保留，供查看源代码和下载以前的版本。需要 Mac 语音输入，可以看 [VoxtMini](https://github.com/hehehai/VoxtMini)：免费开源，语音模型在本机运行。
+
 **在 Mac 上任何地方说话，文字落在光标处。**
 
-[![官网：actnow.dev/auralink](https://img.shields.io/badge/%E5%AE%98%E7%BD%91-actnow.dev%2Fauralink-0d9384)](https://actnow.dev/zh/auralink)
 [![Release](https://img.shields.io/github/v/release/hehehai/Auralink?include_prereleases&label=release&color=0d9384)](https://github.com/hehehai/Auralink/releases)
 ![macOS 15+, Apple silicon](https://img.shields.io/badge/macOS-15%2B%20%C2%B7%20Apple%20silicon-0d9384)
 [![AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-0d9384)](LICENSE)
@@ -17,7 +19,7 @@ Auralink 是一个精简的 macOS 语音输入 app。在任意 App 里按下快�
 
 Auralink 是同一作者的 [Voxt](https://github.com/hehehai/voxt) 的精简重写：保留 Voxt 的听写、翻译和改写，只用远程模型，去掉了会议、文件转录、笔记和本地模型。界面和工程沿用 [AudioSmith](https://github.com/hehehai/AudioSmith)。
 
-> **状态：beta 版。** 下面的功能都已完成并通过测试。在 [GitHub Releases](https://github.com/hehehai/Auralink/releases) 下载（不用注册），或在 [actnow.dev](https://actnow.dev/download/auralink) 下载（需要先登录）；产品页是 [actnow.dev/auralink](https://actnow.dev/auralink)，[更新日志](https://actnow.dev/auralink/changelog)也在官网。Auralink 免费开源（GNU AGPL-3.0）。
+> **状态：已停止维护（2026 年 12 月）。** 最后一个版本是 0.1.0-beta.9（测试版），以前的版本仍可在 [GitHub Releases](https://github.com/hehehai/Auralink/releases) 下载。Auralink 免费开源（GNU AGPL-3.0）。下文介绍的是这个最后版本。
 
 <sub>截图和录屏：Auralink 0.1.0-beta.1，macOS 26，演示数据；语音识别用阶跃星辰，语言模型用 DeepSeek。</sub>
 
@@ -93,7 +95,7 @@ Auralink 是同一作者的 [Voxt](https://github.com/hehehai/voxt) 的精简重
 
 ### 更新
 
-签名的发布版会从 [actnow.dev](https://actnow.dev/auralink/changelog) 自动更新：每天检查一次，有新版本时在单独的窗口里显示更新说明，只下载有变化的部分，你同意后才安装（也可以打开自动安装）。**检查更新…** 在应用菜单、菜单栏图标的菜单和 **设置 → 诊断与关于 → 更新** 里。更新后麦克风和辅助功能授权仍然有效。
+Auralink 已停止维护，不会再有新版本。维护期间，签名的发布版会自动更新：每天检查一次，有新版本时在单独的窗口里显示更新说明，只下载有变化的部分，你同意后才安装（也可以打开自动安装）。**检查更新…** 在应用菜单、菜单栏图标的菜单和 **设置 → 诊断与关于 → 更新** 里。更新后麦克风和辅助功能授权仍然有效。
 
 **Beta 更新**：**设置 → 诊断与关于 → 更新** 里的一个开关，决定要不要接收 beta。正在用 beta 时默认打开，正式版默认关闭。打开时 beta 和正式版哪个新就更新到哪个；关闭后只接收正式版，而且不会降级，当前的 beta 会保留到比它新的正式版发布。
 
@@ -133,7 +135,7 @@ Auralink 是同一作者的 [Voxt](https://github.com/hehehai/voxt) 的精简重
 
 Auralink 需要 **macOS 15 及以上、Apple 芯片的 Mac**。暂不支持 Intel Mac。
 
-1. 从 [GitHub Releases](https://github.com/hehehai/Auralink/releases) 下载磁盘映像（不用注册），或登录 [actnow.dev/download/auralink](https://actnow.dev/download/auralink) 下载，把 Auralink 拖进“应用程序”。发布版本用 Developer ID 签名并经过 Apple 公证，打开时不会有安全警告。
+1. 从 [GitHub Releases](https://github.com/hehehai/Auralink/releases) 下载磁盘映像，把 Auralink 拖进“应用程序”。发布版本用 Developer ID 签名并经过 Apple 公证，打开时不会有安全警告。
 2. 从“应用程序”里打开（直接在磁盘映像里运行无法自动更新）。自动更新要求 Auralink 能写入它所在的位置：放在 `/Applications` 需要管理员账户，否则请放到 `~/Applications`。
 3. 设置引导会请求两项权限：
    - **麦克风**：只在快捷键触发录音时使用。

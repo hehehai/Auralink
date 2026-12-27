@@ -2,9 +2,11 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
+> [!IMPORTANT]
+> **Auralink is discontinued.** It is no longer developed or supported, and there will be no more updates. This repository stays here, read-only, for its source code and past releases. For voice input on your Mac, see [VoxtMini](https://github.com/hehehai/VoxtMini): free, open source, and it runs its speech models on your Mac.
+
 **Speak anywhere on your Mac; the text lands where your cursor is.**
 
-[![Website: actnow.dev/auralink](https://img.shields.io/badge/website-actnow.dev%2Fauralink-0d9384)](https://actnow.dev/auralink)
 [![Release](https://img.shields.io/github/v/release/hehehai/Auralink?include_prereleases&label=release&color=0d9384)](https://github.com/hehehai/Auralink/releases)
 ![macOS 15+, Apple silicon](https://img.shields.io/badge/macOS-15%2B%20%C2%B7%20Apple%20silicon-0d9384)
 [![AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-0d9384)](LICENSE)
@@ -17,7 +19,7 @@ It runs no models on your Mac. You choose the speech and language services (Step
 
 Auralink is a pared-down rewrite of [Voxt](https://github.com/hehehai/voxt), by the same author: Voxt's dictation, translation and rewriting, with remote models only, and without meetings, file transcription, notes or local models. Its interface and engineering come from [AudioSmith](https://github.com/hehehai/AudioSmith).
 
-> **Status: beta.** Everything below is built and tested. Download it from [GitHub Releases](https://github.com/hehehai/Auralink/releases) (no account needed) or [actnow.dev](https://actnow.dev/download/auralink) (sign in first); the product page is [actnow.dev/auralink](https://actnow.dev/auralink), with the [changelog](https://actnow.dev/auralink/changelog). Auralink is free and open source (GNU AGPL-3.0).
+> **Status: discontinued (December 2026).** The last version is 0.1.0-beta.9, a beta. Past builds stay on [GitHub Releases](https://github.com/hehehai/Auralink/releases). Auralink is free and open source (GNU AGPL-3.0). The rest of this page describes that last version.
 
 <sub>Screenshots and recordings: Auralink 0.1.0-beta.1 on macOS 26, with sample data, StepFun for speech and DeepSeek for the language model.</sub>
 
@@ -93,7 +95,7 @@ The recording kept in the history is always the original. These switches are in 
 
 ### Updates
 
-Signed releases update themselves from [actnow.dev](https://actnow.dev/auralink/changelog): a daily check, the new version's notes in a window of their own, a download of only what changed, and installation when you say so (or automatically, if you turn that on). **Check for Updates…** is in the app menu, the menu bar icon's menu and **Settings → About → Updates**. Updates keep the Microphone and Accessibility grants.
+Auralink is discontinued, so there are no new versions to update to. When it was maintained, signed releases updated themselves: a daily check, the new version's notes in a window of their own, a download of only what changed, and installation when you say so (or automatically, if you turn that on). **Check for Updates…** is in the app menu, the menu bar icon's menu and **Settings → About → Updates**. Updates keep the Microphone and Accessibility grants.
 
 **Beta updates**: a switch in **Settings → About → Updates** that chooses whether to get betas. It is on by default while you run a beta and off in a release. On, you get whichever is newer, beta or release; off, releases only, and Auralink never goes back: a beta stays until a newer release.
 
@@ -133,7 +135,7 @@ Every preset has a default model and lets you type another. **Model services** s
 
 Auralink needs **macOS 15 or later on Apple silicon**. Intel Macs are not supported yet.
 
-1. Download the disk image from [GitHub Releases](https://github.com/hehehai/Auralink/releases) (no account needed) or, signed in, from [actnow.dev/download/auralink](https://actnow.dev/download/auralink), and drag Auralink to Applications. Releases are signed with a Developer ID and notarised by Apple, so they open without warnings.
+1. Download the disk image from [GitHub Releases](https://github.com/hehehai/Auralink/releases) and drag Auralink to Applications. Releases are signed with a Developer ID and notarised by Apple, so they open without warnings.
 2. Open it from Applications (an app run from the disk image cannot update itself). To update itself it must be able to write where it is: in `/Applications` that takes an administrator account; otherwise use `~/Applications`.
 3. The setup guide asks for two permissions:
    - **Microphone**: to record while a shortcut is active, and only then.
